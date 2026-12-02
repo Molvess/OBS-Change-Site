@@ -1,0 +1,96 @@
+import { createHash, randomBytes } from 'node:crypto'
+import type { IncomingMessage, ServerResponse } from 'node:http'
+import { ObsClient, ObsError } from './obsClient'
+import { parseGrades,parseTranscript,parseSchedule,parseAttendance } from './obsParser'
+import { bundleSchema, type ObsBundle } from '../src/obs'
+
+type Result={data:ObsBundle,warnings:string[],fetchedAt:string}
+type Session={client:ObsClient,created:number,expires:number,result?:Result,pending?:Promise<Result>}
+const hash=(value:string)=>createHash('sha256').update(value).digest('hex')
+const name='modernobs_obs_session'
+const ttl=20*60_000, absolute=2*60*60_000
+function json(res:ServerResponse,status:number,value:unknown){res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer'});res.end(JSON.stringify(value))}
+async function credentials(req:IncomingMessage) {
+  if(req.headers['content-type']?.split(';')[0]!=='application/json')throw new Error('bad_request')
+  let bytes=0;const chunks:Buffer[]=[]
+  for await(const chunk of req){bytes+=chunk.length;if(bytes>4096)throw new Error('bad_request');chunks.push(Buffer.from(chunk))}
+  const body=JSON.parse(Buffer.concat(chunks).toString('utf8'))
+  if(typeof body.username!=='string'||typeof body.password!=='string'||body.password.length<1||body.password.length>256)throw new Error('bad_request')
+  let username=body.username.trim()
+  if(/^\d{5,15}$/.test(username))username+='@ogr.bozok.edu.tr'
+  if(!/^\d{5,15}@ogr\.bozok\.edu\.tr$/i.test(username))throw new Error('bad_request')
+  return {username,password:body.password as string}
+}
+
+export function createObsRoutes(origin:string,secure:boolean,clientFactory=()=>new ObsClient()) {
+  const sessions=new Map<string,Session>()
+  const attempts=new Map<string,{count:number,expires:number}>()
+  let inFlight=0
+  const flags=`Path=/api; HttpOnly; SameSite=Strict${secure?'; Secure':''}`
+  const tokenFor=(req:IncomingMessage)=>req.headers.cookie?.split(';').map(x=>x.trim()).find(x=>x.startsWith(name+'='))?.slice(name.length+1)
+  const remove=(key:string)=>{const s=sessions.get(key);sessions.delete(key);if(s)void s.client.clear()}
+  const prune=()=>{const now=Date.now();for(const [key,s]of sessions)if(s.expires<=now||s.created+absolute<=now)remove(key);for(const [key,a]of attempts)if(a.expires<=now)attempts.delete(key)}
+  const timer=setInterval(prune,60_000);timer.unref()
+  const dispose=()=>{clearInterval(timer);for(const key of sessions.keys())remove(key);attempts.clear()}
+  const resolve=(req:IncomingMessage)=>{const token=tokenFor(req);return token&&/^[a-f0-9]{64}$/.test(token)?sessions.get(hash(token)):undefined}
+  async function read(s:Session):Promise<Result>{
+    if(s.result && Date.now()-Date.parse(s.result.fetchedAt)<60_000)return s.result
+    s.pending??=(async()=>{
+      const data:ObsBundle={},warnings:string[]=[]
+      const readers=[
+        ['transcript','/Ogrenci/Ogr0721/Default.aspx?lang=tr-TR',parseTranscript],
+        ['grades','/Ogrenci/Ogr0201/Default.aspx?lang=tr-TR',parseGrades],
+        ['schedule','/Ogrenci/Ogr0205/Default.aspx?lang=tr-TR',parseSchedule],
+        ['attendance','/Ogrenci/Ogr0123/Default.aspx?lang=tr-TR',parseAttendance]
+      ] as const
+      for(const [kind,path,parse]of readers){
+        try {Object.assign(data,{[kind]:parse(await (kind==='attendance'?s.client.listedAttendance(path):s.client.academicPage(path)))})}
+        catch(error){if(error instanceof ObsError&&error.code==='session_expired')throw error;warnings.push(kind)}
+      }
+      if(!Object.keys(data).length)throw new ObsError('unexpected_page')
+      const result={data:bundleSchema.parse(data),warnings,fetchedAt:new Date().toISOString()}
+      s.result=result;return result
+    })().finally(()=>{s.pending=undefined})
+    return s.pending
+  }
+  async function handle(req:IncomingMessage,res:ServerResponse,path:string):Promise<boolean>{
+    if(!path.startsWith('/api/obs/'))return false
+    prune()
+    if((path==='/api/obs/login'&&req.method==='POST')||(path==='/api/obs/session'&&req.method==='DELETE')){
+      if(req.headers.origin!==origin){json(res,403,{error:'origin_not_allowed'});return true}
+      if(path==='/api/obs/session'){
+        const token=tokenFor(req);if(token)remove(hash(token))
+        res.setHeader('Set-Cookie',`${name}=; ${flags}; Max-Age=0`);json(res,200,{authenticated:false,mode:'obs'});return true
+      }
+      const ip=req.socket.remoteAddress||'local'
+      const key=hash(ip),limit=attempts.get(key)
+      if((limit&&limit.count>=5)||inFlight>=3||sessions.size>=100){res.setHeader('Retry-After','600');json(res,429,{error:'login_rate_limited'});return true}
+      attempts.set(key,{count:(limit?.count||0)+1,expires:limit?.expires||Date.now()+600_000})
+      let input:{username:string,password:string}
+      try{input=await credentials(req)}catch{json(res,400,{error:'bad_request'});return true}
+      const client=clientFactory();inFlight++
+      try{
+        await client.login(input.username,input.password)
+        const old=tokenFor(req);if(old)remove(hash(old))
+        const token=randomBytes(32).toString('hex'),now=Date.now()
+        sessions.set(hash(token),{client,created:now,expires:now+ttl})
+        res.setHeader('Set-Cookie',`${name}=${token}; ${flags}; Max-Age=${absolute/1000}`)
+        json(res,200,{authenticated:true,mode:'obs'})
+      }catch(error){await client.clear();const code=error instanceof ObsError?error.code:'obs_unavailable';json(res,code==='login_failed'?401:code==='verification_required'?409:502,{error:code,stage:error instanceof ObsError?error.stage:undefined})}
+      finally{input.password='';inFlight--}
+      return true
+    }
+    if(path==='/api/obs/session'&&req.method==='GET'){
+      json(res,200,{authenticated:!!resolve(req),mode:'obs'});return true
+    }
+    if(path==='/api/obs/data'&&req.method==='GET'){
+      const session=resolve(req)
+      if(!session){json(res,401,{error:'session_expired'});return true}
+      try{const result=await read(session);session.expires=Math.min(Date.now()+ttl,session.created+absolute);json(res,200,{source:'obs',...result})}
+      catch(error){const code=error instanceof ObsError?error.code:'obs_unavailable';if(code==='session_expired'){const token=tokenFor(req);if(token)remove(hash(token))}json(res,code==='session_expired'?401:502,{error:code})}
+      return true
+    }
+    json(res,405,{error:'method_not_allowed'});return true
+  }
+  return {handle,dispose}
+}

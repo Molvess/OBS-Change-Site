@@ -1,0 +1,53 @@
+import {afterEach,describe,it,expect,vi}from 'vitest'
+import {createServer,type Server}from 'node:http'
+import type {AddressInfo}from 'node:net'
+import {createObsRoutes}from './obsRoutes'
+import {ObsClient,ObsError}from './obsClient'
+const origin='http://127.0.0.1:5173'
+let server:Server|undefined
+afterEach(async()=>{vi.useRealTimers();if(server)await new Promise<void>(r=>server!.close(()=>r()));server=undefined})
+async function setup(fail=false){
+ const clients:ObsClient[]=[]
+ const handler=createObsRoutes(origin,false,()=>{
+  const client=new ObsClient()
+  client.login=vi.fn(async()=>{if(fail)throw new ObsError('login_failed');return {html:'',url:'https://obs.bozok.edu.tr/dashboard.aspx'}})
+  client.clear=vi.fn(async()=>{})
+  client.academicPage=vi.fn(async(path:string)=>path.includes('Ogr0123')?'<table id="grdDevamDurum_ctl00"><tr><td>Kayıt Bulunamadı</td></tr></table>':'<h1>Unsupported fixture</h1>')
+  client.listedAttendance=vi.fn(async()=>client.academicPage('/Ogrenci/Ogr0123/Default.aspx'))
+  clients.push(client);return client
+ })
+ server=createServer(async(req,res)=>{await handler.handle(req,res,new URL(req.url||'/','http://localhost').pathname)})
+ server.once('close',handler.dispose)
+ await new Promise<void>(r=>server!.listen(0,'127.0.0.1',r))
+ return {base:`http://127.0.0.1:${(server.address() as AddressInfo).port}`,clients}
+}
+const login=(base:string,site=origin)=>fetch(base+'/api/obs/login',{method:'POST',headers:{Origin:site,'Content-Type':'application/json'},body:JSON.stringify({username:'00000000000',password:'fictional-test-only'})})
+describe('OBS session HTTP boundary',()=>{
+ it('rejects forged origins and never starts an upstream login',async()=>{const {base,clients}=await setup();expect((await login(base,'https://unexpected.example')).status).toBe(403);expect(clients).toHaveLength(0)})
+ it('keeps users separate, rotates cookies, caches data and revokes logout',async()=>{
+  const {base,clients}=await setup()
+  expect((await fetch(base+'/api/obs/data')).status).toBe(401)
+  const a=await login(base),b=await login(base)
+  const ca=a.headers.get('set-cookie')!.split(';')[0],cb=b.headers.get('set-cookie')!.split(';')[0]
+  expect(ca).not.toBe(cb);expect(a.headers.get('set-cookie')).toContain('HttpOnly');expect(a.headers.get('set-cookie')).toContain('SameSite=Strict')
+  const data=await fetch(base+'/api/obs/data',{headers:{Cookie:ca}})
+  expect(data.status).toBe(200);expect(data.headers.get('cache-control')).toBe('no-store')
+  expect(await data.json()).toMatchObject({source:'obs',data:{attendance:{courses:[]}},warnings:['transcript','grades','schedule']})
+  await fetch(base+'/api/obs/data',{headers:{Cookie:ca}})
+  expect(clients[0].academicPage).toHaveBeenCalledTimes(4);expect(clients[1].academicPage).not.toHaveBeenCalled()
+  await fetch(base+'/api/obs/session',{method:'DELETE',headers:{Origin:origin,Cookie:ca}})
+  expect(clients[0].clear).toHaveBeenCalled();expect((await fetch(base+'/api/obs/data',{headers:{Cookie:ca}})).status).toBe(401)
+  expect(await(await fetch(base+'/api/obs/session',{headers:{Cookie:cb}})).json()).toMatchObject({authenticated:true})
+ })
+ it('expires the local session without retaining a password',async()=>{
+  const {base,clients}=await setup(),res=await login(base),cookie=res.headers.get('set-cookie')!.split(';')[0]
+  const clock=vi.spyOn(Date,'now').mockReturnValue(Date.now()+21*60_000)
+  expect(await(await fetch(base+'/api/obs/session',{headers:{Cookie:cookie}})).json()).toMatchObject({authenticated:false})
+  expect(clients[0].clear).toHaveBeenCalled();clock.mockRestore()
+ })
+ it('bounds bad login retries without automatic repeats',async()=>{
+  const {base,clients}=await setup(true)
+  for(let i=0;i<5;i++)expect((await login(base)).status).toBe(401)
+  expect((await login(base)).status).toBe(429);expect(clients).toHaveLength(5)
+ })
+})
