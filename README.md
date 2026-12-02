@@ -75,7 +75,7 @@ Testler gerçek hesap kullanmaz. Form durumu, yönlendirme sınırları, çerez 
 | Ayar | Değer |
 | --- | --- |
 | Runtime | Node.js 24 |
-| Build | `corepack pnpm install --frozen-lockfile && corepack pnpm build` |
+| Build | `corepack pnpm install --frozen-lockfile --prod=false && corepack pnpm build` |
 | Start | `corepack pnpm start` |
 | Health check | `/api/health` |
 | Host | `0.0.0.0` |

@@ -9,4 +9,3 @@ const attendance = z.object({ capturedAt: z.string(), period: z.string(), course
 
 export const bundleSchema = z.object({ grades: grades.optional(), transcript: transcript.optional(), schedule: schedule.optional(), attendance: attendance.optional() })
 export type ObsBundle = z.infer<typeof bundleSchema>
-
