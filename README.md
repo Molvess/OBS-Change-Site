@@ -10,6 +10,8 @@
 
 OBS-Change Site, akademik kayıtları daha okunabilir bir web arayüzünde sunar. Arayüzün çalışma adı **ModernOBS**’dir. Mevcut bağlantı Yozgat Bozok Üniversitesi OBS sayfaları için geliştirilmiştir.
 
+**Canlı site:** [obs-change-site.onrender.com](https://obs-change-site.onrender.com/) · [Kaynak kodu](https://github.com/Molvess/OBS-Change-Site)
+
 > Bağımsız bir öğrenci projesidir; üniversitenin resmî uygulaması değildir. Form tabanlı bağlantı, resmî API/SSO entegrasyonu olarak sunulmaz. Proje deneme aşamasındadır.
 
 ## Özellikler
@@ -71,6 +73,8 @@ Testler gerçek hesap kullanmaz. Form durumu, yönlendirme sınırları, çerez 
 [![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/Molvess/OBS-Change-Site)
 
 `render.yaml`, arayüzü ve API’yi **tek Node web servisi** olarak yayınlamaya hazırlar. Render’ın verdiği `onrender.com` adresi kullanılabilir; ayrıca domain satın almak zorunlu değildir. [Render web servisleri](https://render.com/docs/web-services)
+
+Bu deponun canlı örneği Render'ın ücretsiz planında, Frankfurt bölgesinde çalışır. İlk açılış, servis uykuya geçmişse gecikebilir.
 
 | Ayar | Değer |
 | --- | --- |
