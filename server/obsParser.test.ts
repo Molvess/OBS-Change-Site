@@ -18,6 +18,14 @@ describe('OBS HTML field mapping',()=>{
   expect(parsed.terms[0].courses[0]).toMatchObject({credits:3,ects:5,score:91,letter:'AA'})
   expect(parsed.overallGpa).toBeNull()
  })
+ it('keeps explicitly labelled double-major program rows separate',()=>{
+  const transcriptRow=(code:string)=>['Zorunlu','2025 - 2026','Güz',code,'Örnek Ders','3,00 | 5,00','','','','4','20,00','91','AA',''].map(value=>`<td>${value}</td>`).join('')
+  const transcript=parseTranscript(`<h2>Program: Bilgisayar Programcılığı</h2><table><tr><th id="main_thDersKoduHeader">Kod</th></tr><tr>${transcriptRow('MAIN101')}</tr></table><h2>ÇAP: Grafik Tasarım</h2><table><tr><th id="double_thDersKoduHeader">Kod</th></tr><tr>${transcriptRow('DOUBLE101')}</tr></table>`)
+  expect(transcript.terms.map(term=>[term.track,term.courses[0].code])).toEqual([['Bilgisayar Programcılığı','MAIN101'],['Grafik Tasarım','DOUBLE101']])
+  const gradeTable=(prefix:string,code:string)=>`<table><tr><th id="${prefix}_thDersKodu">Kod</th></tr><tr><td id="${prefix}_tdDersKodu">${code}</td><td id="${prefix}_tdDersAdi">Örnek Ders</td></tr></table>`
+  const grades=parseGrades(`<h2>Program: Bilgisayar Programcılığı</h2><p>2025 - 2026 Güz</p>${gradeTable('main','MAIN101')}<h2>YAP: Grafik Tasarım</h2><p>2025 - 2026 Güz</p>${gradeTable('double','DOUBLE101')}`)
+  expect(grades.terms.map(term=>[term.track,term.courses[0].code])).toEqual([['Bilgisayar Programcılığı','MAIN101'],['Grafik Tasarım','DOUBLE101']])
+ })
  it('preserves split weekly meetings and online locations',()=>{
   const row=(time:string)=>`<tr><td>${time}</td><td>TEST101.1<br>Örnek Ders<br>online<br>Örnek Hoca</td><td></td><td></td><td></td><td></td><td></td><td></td></tr>`
   const parsed=parseSchedule(`<table><tr><th>Saat</th><th>Pazartesi</th><th>Salı</th></tr>${row('08:30 - 10:15')}${row('13:30 - 14:15')}</table>`)

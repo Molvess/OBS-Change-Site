@@ -48,6 +48,14 @@ function termBefore($:CheerioAPI,node:AnyNode) {
   const text=load(prefix).text()
   return [...text.matchAll(/20\d{2}\s*[-–]\s*20\d{2}\s+(?:Güz|Bahar|Yaz)/gi)].at(-1)?.[0] || ''
 }
+function trackBefore($:CheerioAPI,node:AnyNode) {
+  const explicit=$(node).attr('data-program') || $(node).attr('data-track') || $(node).closest('[data-program],[data-track]').attr('data-program') || $(node).closest('[data-program],[data-track]').attr('data-track')
+  if(explicit)return clean(explicit)
+  const prefix=$.html().split($.html(node))[0]
+  const headings=load(prefix)('h1,h2,h3,h4,h5').toArray().map(item=>clean(load(item).text()))
+  const labelled=headings.filter(value=>/^(?:Program|ÇAP|YAP|Çift Anadal|Yan Dal|Yandal)\s*:/i.test(value)).at(-1)
+  return labelled?.replace(/^(?:Program|ÇAP|YAP|Çift Anadal|Yan Dal|Yandal)\s*:\s*/i,'').trim() || undefined
+}
 function period($:CheerioAPI) {return clean(`${$('#ccYilDonem__cmbYil_Input').val()||''} ${$('#ccYilDonem__cmbDonem_Input').val()||''}`)}
 const time=()=>new Date().toISOString()
 function tableFor($:CheerioAPI,suffix:string) {
@@ -69,7 +77,7 @@ export function parseTranscript(html:string): NonNullable<ObsBundle['transcript'
     const summary=$(`[id^="${prefix}_rptTranskriptOrtalama"][id$="_tdYariyil"]`).closest('table')
     const semester=summary.find('tr').filter((_,r)=>clean($(r).children('td').first().text())==='Yarıyıl').first().children('td')
     const cumulative=summary.find('tr').filter((_,r)=>clean($(r).children('td').first().text())==='Birikimli').first().children('td')
-    return {label:clean(`${first.eq(1).text()} ${first.eq(2).text()}`),courses,yano:trNumber(semester.eq(5).text()),gano:trNumber(cumulative.eq(6).text()),completedEcts:trNumber(cumulative.eq(2).text().split('|')[1])}
+    return {label:clean(`${first.eq(1).text()} ${first.eq(2).text()}`),track:trackBefore($,table),courses,yano:trNumber(semester.eq(5).text()),gano:trNumber(cumulative.eq(6).text()),completedEcts:trNumber(cumulative.eq(2).text().split('|')[1])}
   }).filter(t=>t.courses.length)
   if(!terms.length)throw new ObsError('unexpected_page')
   let overallGpa:number|null=null
@@ -89,7 +97,7 @@ export function parseGrades(html:string):NonNullable<ObsBundle['grades']> {
       const get=(suffix:string)=>clean($(row).find(`[id$="_${suffix}"]`).text())
       return {code:get('tdDersKodu'),name:get('tdDersAdi'),instructor:get('tdOgretimUyesi'),inTermScore:get('tdYid')||null,successScore:get('tdBn')||null,letter:get('tdHbn')||null}
     }).filter(c=>c.code&&c.name)
-    return {label:termBefore($,table),courses}
+    return {label:termBefore($,table),track:trackBefore($,table),courses}
   }).filter(t=>t.courses.length)
   if(!terms.length)throw new ObsError('unexpected_page')
   return {capturedAt:time(),terms}

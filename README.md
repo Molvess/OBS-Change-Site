@@ -20,13 +20,13 @@ OBS-Change Site, akademik kayıtları daha okunabilir bir web arayüzünde sunar
 | --- | --- |
 | Genel bakış | Akademik özet ve bugünün dersleri |
 | Ders programı | Saat eksenli haftalık çizelge, süreye göre bloklar, çakışma yerleşimi ve ders detayları |
-| Notlar | Ayrı akademik yıl ve Güz/Bahar seçimleri; yıl içi ve başarı notlarının ayrı gösterimi |
-| Transkript | Dönemler, kredi / AKTS, harf notları ve OBS’nin yayımladığı ortalamalar |
+| Notlar | Ayrı akademik yıl ve Güz/Bahar seçimleri; yıl içi ve başarı notlarının ayrı gösterimi, renkli harfler ve sıralama |
+| Transkript | Dönemler, dönem AKTS toplamı, kredi / AKTS, harf notları, sıralama ve OBS’nin yayımladığı ortalamalar |
 | Devamsızlık | Seçili dönemin Listele sorgusu ve devam kayıtları |
 | Profil | Temel öğrenci bilgileri |
 | Demo | Gerçek hesap gerektirmeyen kurgusal kayıtlar |
 
-Açık/koyu tema, mobil alt gezinme, klavye erişimi ve azaltılmış hareket tercihi desteklenir. Geniş tablolar ve haftalık çizelge mobilde kendi alanında kaydırılır.
+Açık/koyu tema, profil sayfasından seçilebilen renk temaları, mobil alt gezinme, klavye erişimi ve azaltılmış hareket tercihi desteklenir. Geniş tablolar ve haftalık çizelge mobilde kendi alanında kaydırılır. OBS sayfası programları açıkça etiketliyorsa ÇAP/YAP kayıtları ayrı program sekmelerinde gösterilir; etiketsiz kaynakta program ayrımı tahmin edilmez.
 
 **Henüz yok:** gerçek sınav takvimi aktarımı, çevrimdışı kullanım, kalıcı oturum deposu ve çoklu instance desteği. Okunamayan gerçek kayıtların yerine demo veri konmaz.
 
@@ -87,7 +87,7 @@ Bu deponun canlı örneği Render'ın ücretsiz planında, Frankfurt bölgesinde
 
 Kendi domain’in bağlanırsa `APP_ORIGIN` değerini tam HTTPS origin’i olarak ayarla: örneğin `https://obs.example.org`. Sonuna yol veya `/` ekleme. Diğer sunucularda `NODE_ENV=production`, `APP_ORIGIN` ve gerektiğinde `PORT` / `HOST` ayarlanmalıdır. [.env.example](.env.example) örnekleri gösterir; uygulama `.env` dosyasını kendiliğinden yüklemez.
 
-**Ücretsiz plan sınırı:** Render boşta kalan ücretsiz servisleri uykuya alabilir. Oturumlar bellekte olduğu için süreç yeniden başlatıldığında tekrar giriş gerekir. Bu yapı küçük ölçekli denemeler içindir. [Render ücretsiz plan sınırları](https://render.com/docs/free)
+**Ücretsiz plan sınırı:** Render, 15 dakika boşta kalan ücretsiz web servisini uykuya alır ve yeniden başlatırken kendi yükleme ekranını gösterir. Bu ekran uygulamaya ulaşmadan gösterildiğinden uygulama koduyla değiştirilemez. Kesintisiz ilk açılış için uyumayan bir servis planı gerekir. Oturumlar bellekte olduğu için süreç yeniden başlatıldığında tekrar giriş gerekir. Bu yapı küçük ölçekli denemeler içindir. [Render ücretsiz plan sınırları](https://render.com/docs/free)
 
 **Netlify:** Yalnızca `dist` klasörünü Netlify’a koymak canlı OBS bağlantısını çalıştırmaz. Backend bellekte oturum ve kalıcı Node süreci bekler. Netlify ön yüzü tercih edilirse ayrı backend veya oturum deposu tasarımı gerekir.
 
