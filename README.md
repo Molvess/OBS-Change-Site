@@ -26,7 +26,9 @@ OBS-Change Site, akademik kayıtları daha okunabilir bir web arayüzünde sunar
 | Profil | Temel öğrenci bilgileri |
 | Demo | Gerçek hesap gerektirmeyen kurgusal kayıtlar |
 
-Açık/koyu tema, profil sayfasından seçilebilen renk temaları, mobil alt gezinme, klavye erişimi ve azaltılmış hareket tercihi desteklenir. Geniş tablolar ve haftalık çizelge mobilde kendi alanında kaydırılır. OBS sayfası programları açıkça etiketliyorsa ÇAP/YAP kayıtları ayrı program sekmelerinde gösterilir; etiketsiz kaynakta program ayrımı tahmin edilmez.
+Açık/koyu tema, profil sayfasından seçilebilen Klasik, Catppuccin ve Nord renk temaları, mobil alt gezinme, klavye erişimi ve azaltılmış hareket tercihi desteklenir. Geniş tablolar ve haftalık çizelge mobilde kendi alanında kaydırılır. OBS sayfası programları açıkça etiketliyorsa ÇAP/YAP kayıtları ayrı program sekmelerinde gösterilir; etiketsiz kaynakta program ayrımı tahmin edilmez.
+
+Catppuccin ve Nord görünümleri, [Catppuccin](https://github.com/catppuccin/catppuccin) ve [Nord](https://github.com/nordtheme/nord) açık kaynak renk paletlerinden uyarlanmıştır (MIT lisansı). Her iki görünüm uygulamanın mevcut bileşenleriyle CSS değişkenleri üzerinden oluşturulur.
 
 **Henüz yok:** gerçek sınav takvimi aktarımı, çevrimdışı kullanım, kalıcı oturum deposu ve çoklu instance desteği. Okunamayan gerçek kayıtların yerine demo veri konmaz.
 

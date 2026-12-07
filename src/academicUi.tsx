@@ -27,9 +27,9 @@ export function SortTh({ id, sort, toggle, children }: {
   toggle: (key: string) => void, children: ReactNode
 }) {
   const active = sort?.key === id
-  return <th aria-sort={active ? (sort.direction === 'asc' ? 'ascending' : 'descending') : 'none'}>
+  return <th className={id === 'letter' ? 'grade-letter-heading' : undefined} aria-sort={active ? (sort.direction === 'asc' ? 'ascending' : 'descending') : 'none'}>
     <button type="button" className="sort-heading" onClick={() => toggle(id)} title={`${children} sütununu sırala`}>
-      {children}<span aria-hidden="true">{active ? (sort.direction === 'asc' ? '↑' : '↓') : '↕'}</span>
+      {children}
     </button>
   </th>
 }
@@ -40,23 +40,27 @@ export function letterTone(letter: string | null | undefined) {
   if (['AA', 'BA', 'AB', 'A'].includes(value)) return 'letter-excellent'
   if (['BB', 'CB', 'BC', 'B'].includes(value)) return 'letter-good'
   if (['CC', 'DC', 'CD', 'C'].includes(value)) return 'letter-warning'
-  return 'letter-fail'
+  return 'letter-other'
 }
 
 export const palettes = [
-  { id: 'navy', label: 'Lacivert' },
-  { id: 'teal', label: 'Turkuaz' },
-  { id: 'violet', label: 'Mor' }
+  { id: 'navy', label: 'Klasik', description: 'ModernOBS görünümü' },
+  { id: 'catppuccin', label: 'Catppuccin', description: 'Yumuşak pastel renkler' },
+  { id: 'nord', label: 'Nord', description: 'Buz mavisi ve sakin tonlar' }
 ] as const
 
 export function ThemePicker() {
-  const [palette, setPalette] = useState(() => localStorage.getItem('modernobs-palette') || 'navy')
+  const [palette, setPalette] = useState(() => {
+    const saved = localStorage.getItem('modernobs-palette')
+    return palettes.some(item => item.id === saved) ? saved : 'navy'
+  })
   return <section className="panel theme-picker"><div className="panel-heading"><h2>Görünüm teması</h2></div>
     <div className="theme-options" role="group" aria-label="Renk teması">
       {palettes.map(item => <button key={item.id} type="button" className={`theme-option theme-option-${item.id} ${palette === item.id ? 'selected' : ''}`}
         aria-pressed={palette === item.id} onClick={() => { setPalette(item.id); document.documentElement.dataset.palette = item.id; localStorage.setItem('modernobs-palette', item.id) }}>
-        <span className="theme-swatch"/><strong>{item.label}</strong>
+        <span className="theme-swatch" aria-hidden="true"/><span className="theme-option-copy"><strong>{item.label}</strong><small>{item.description}</small></span>
       </button>)}
     </div>
+    <p className="theme-credit">Catppuccin ve Nord açık kaynak renk paletlerinden uyarlanmıştır. Açık/koyu görünümü üst menüden değiştirebilirsin.</p>
   </section>
 }
