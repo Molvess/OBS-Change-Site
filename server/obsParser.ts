@@ -95,7 +95,10 @@ export function parseGrades(html:string):NonNullable<ObsBundle['grades']> {
   const terms=tables.map(table=>{
     const courses=$(table).find('tr').toArray().map(row=>{
       const get=(suffix:string)=>clean($(row).find(`[id$="_${suffix}"]`).text())
-      return {code:get('tdDersKodu'),name:get('tdDersAdi'),instructor:get('tdOgretimUyesi'),inTermScore:get('tdYid')||null,finalScore:get('tdFn')||get('tdFinal')||null,successScore:get('tdBn')||null,letter:get('tdHbn')||null}
+      const yssnCell=$(row).children('td').toArray().find(cell=>/\bYSSN\b/i.test($(cell).text()))
+      const yssnText=yssnCell?clean($(yssnCell).text()):''
+      const yssnValue=yssnText.match(/\bYSSN\b[^)]*\)\s*(-?\d+(?:[,.]\d+)?)(?![\d.,])/i)?.[1]
+      return {code:get('tdDersKodu'),name:get('tdDersAdi'),instructor:get('tdOgretimUyesi'),inTermScore:get('tdYid')||null,finalScore:get('tdFn')||get('tdFinal')||yssnValue||null,successScore:get('tdBn')||null,letter:get('tdHbn')||null}
     }).filter(c=>c.code&&c.name)
     return {label:termBefore($,table),track:trackBefore($,table),courses}
   }).filter(t=>t.courses.length)

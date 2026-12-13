@@ -12,6 +12,12 @@ describe('OBS HTML field mapping',()=>{
   expect(parsed.terms[0].label).toBe('2026 - 2027 Güz')
   expect(parsed.terms[0].courses[0]).toMatchObject({inTermScore:'82',successScore:null,letter:null})
  })
+ it('reads the YSSN final score from a nested year-end activity without using its weight',()=>{
+  const html='<h2>2025 - 2026 Güz</h2><table><tr><th id="rptGrup_ctl00_thDersKodu">Kod</th></tr><tr><td id="rptGrup_ctl00_rptDers_ctl00_tdDersKodu">BPR112.1</td><td id="rptGrup_ctl00_rptDers_ctl00_tdDersAdi">İşletim Sistemleri</td><td><table><tr><td>YSSN (%100,00)</td></tr><tr><td>100</td></tr></table></td><td id="rptGrup_ctl00_rptDers_ctl00_tdBn">98</td><td id="rptGrup_ctl00_rptDers_ctl00_tdHbn">AA - Başarılı</td></tr></table>'
+  expect(parseGrades(html).terms[0].courses[0]).toMatchObject({finalScore:'100',successScore:'98',letter:'AA - Başarılı'})
+  const noScore=html.replace('<tr><td>100</td></tr>','')
+  expect(parseGrades(noScore).terms[0].courses[0].finalScore).toBeNull()
+ })
  it('reads transcript credits, score and letter from different columns',()=>{
   const cells=['Zorunlu','2025 - 2026','Güz','TEST101','Örnek Ders','3,00 | 5,00','','','','4','20,00','91','AA','']
   const parsed=parseTranscript(`<table><tr><th id="rptTranskript_ctl00_thDersKoduHeader">Kod</th></tr><tr>${cells.map(x=>`<td>${x}</td>`).join('')}</tr></table>`)
