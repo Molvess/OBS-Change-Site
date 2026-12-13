@@ -1,0 +1,209 @@
+/* Yan çubuk: açılıp kapanan ikon şeridi, cam ikon kutuları ve cam "damlacık" aktif gösterge.
+   Ölçüler: satır yüksekliği 44px, satırlar arası 4px => adım 48px. */
+.sidebar{--sb-row:44px;--sb-step:48px;--sb-ease:cubic-bezier(.22,1,.36,1);--sb-calm:cubic-bezier(.3,.8,.3,1);--sb-time:.42s;
+  /* cam rengi: açık tema */
+  --glass-hi:rgba(255,255,255,.96);--glass-lo:rgba(255,255,255,.4);--glass-edge:rgba(255,255,255,.95);
+  --glass-shadow:rgba(15,23,42,.16);--glass-shadow-soft:rgba(15,23,42,.07);
+  /* mavimsi cam damla */
+  --drop-a:rgba(112,160,255,.46);--drop-b:rgba(64,118,242,.2);--drop-edge:rgba(122,168,255,.7);--drop-shine:rgba(255,255,255,.75);
+  --drop-deep:rgba(40,90,225,.55);--drop-glow:rgba(52,104,238,.75);--drop-ink:#1f4fd6;
+  /* yazı rengi (damla üstüne gelince de aynı kalır) ve bildirim rengi */
+  --sb-ink:color-mix(in srgb,var(--heading) 84%,var(--nav));
+  --badge-hi:rgba(240,112,128,.97);--badge-lo:rgba(216,72,96,.9);--badge-edge:rgba(255,255,255,.62);--badge-glow:rgba(206,70,92,.6)}
+/* koyu tema: ağır gölge yok; cam, ince ışık çizgisi ve hafif doluluk ile okunur */
+:root[data-theme='dark'] .sidebar{--glass-hi:rgba(255,255,255,.09);--glass-lo:rgba(255,255,255,.03);--glass-edge:rgba(255,255,255,.1);
+  --glass-shadow:rgba(0,0,0,.34);--glass-shadow-soft:rgba(0,0,0,.18);
+  --drop-a:rgba(96,150,255,.36);--drop-b:rgba(58,110,236,.17);--drop-edge:rgba(132,176,255,.5);--drop-shine:rgba(255,255,255,.26);
+  --drop-deep:rgba(84,132,255,.4);--drop-glow:rgba(76,126,255,.5);--drop-ink:#d6e4ff;
+  --sb-ink:color-mix(in srgb,var(--heading) 92%,var(--nav));
+  --badge-hi:rgba(238,116,134,.95);--badge-lo:rgba(200,66,94,.88);--badge-edge:rgba(255,255,255,.34);--badge-glow:rgba(226,80,104,.45)}
+/* eski koyu tema, aktif satıra dolgu ve mavi yazı veriyordu; damla varken gerek yok */
+:root[data-theme='dark'] .sidebar nav a.nav-link.active{background:transparent;color:var(--sb-ink)}
+:root[data-theme='dark'] .sidebar nav a.nav-link:hover:not(.active){background:rgba(255,255,255,.05)}
+:root[data-theme='dark'] .sidebar .nav-indicator i{box-shadow:inset 0 1px 0 var(--drop-shine),inset 0 -10px 16px -12px var(--drop-deep),0 8px 20px -14px var(--drop-glow)}
+
+.sidebar .sb-scroll{position:relative;flex:1;min-height:0;min-width:0;display:flex;flex-direction:column}
+.sidebar .sidebar-top{padding:0 4px;min-height:36px}
+.sidebar .brand{gap:10px}
+.sidebar .brand-name{transition:opacity .22s ease .12s,transform .42s var(--sb-ease) .08s,filter .38s ease .08s;white-space:nowrap}
+.sidebar nav{position:relative;display:grid;grid-template-columns:minmax(0,1fr);gap:4px;margin-top:30px}
+
+/* ===== Damlacık: mavimsi cam. Yalnızca transform ile hareket eder (ekran kartında, takılmaz). ===== */
+.sidebar .nav-indicator{position:absolute;left:0;right:0;top:0;height:var(--h,var(--sb-row));z-index:0;pointer-events:none;
+  transform:translate3d(0,var(--y,0px),0);will-change:transform;backface-visibility:hidden}
+.sidebar[data-ready='true'] .nav-indicator{transition:transform .46s var(--sb-calm),height .3s ease,opacity .2s ease}
+/* gruplar arası (menü <-> Profilim/Ayarlar) geçiş: yavaş başlar, ortada hızlanır, yavaş oturur; solma/netleşme JS'te (440ms ile eşit) */
+.sidebar[data-ready='true'] .nav-indicator[data-hop]{transition:transform .44s cubic-bezier(.5,0,.15,1),height .3s ease,opacity .2s ease}
+.sidebar .nav-indicator[data-hidden='true']{opacity:0}
+.sidebar .nav-indicator[data-snap='true']{transition:none!important}
+.sidebar .nav-indicator i{position:absolute;inset:0;border-radius:16px;overflow:hidden;
+  background:linear-gradient(160deg,var(--drop-a),var(--drop-b));
+  border:1px solid var(--drop-edge);
+  box-shadow:inset 0 1px 0 var(--drop-shine),
+             inset 0 -10px 16px -12px var(--drop-deep),
+             0 10px 20px -14px var(--drop-glow)}
+/* üst parlama */
+.sidebar .nav-indicator i::before{content:'';position:absolute;left:8%;right:8%;top:2px;height:42%;border-radius:13px 13px 22px 22px;
+  background:linear-gradient(rgba(255,255,255,.48),rgba(255,255,255,0))}
+:root[data-theme='dark'] .sidebar .nav-indicator i::before{left:14%;right:14%;top:2px;height:26%;background:linear-gradient(rgba(255,255,255,.075),rgba(255,255,255,0))}
+
+/* ===== Satırlar ===== */
+html .sidebar .nav-link{position:relative;z-index:1;display:flex;align-items:center;gap:0;width:100%;height:var(--sb-row);min-height:var(--sb-row);
+  padding:0;border:0;border-radius:16px;background:transparent;color:var(--sb-ink);font-size:13.5px;font-weight:600;text-align:left;cursor:pointer;
+  transition:background .25s ease,color .25s ease}
+html .sidebar nav .nav-link:hover:not(.active){background:color-mix(in srgb,var(--hover) 55%,transparent);color:var(--heading)}
+html .sidebar nav .nav-link.active{background:transparent;color:var(--sb-ink)}
+html .sidebar .nav-link:focus-visible{outline:2px solid var(--secondary);outline-offset:2px}
+
+.sidebar .nav-ico{position:relative;flex:0 0 var(--sb-row);width:var(--sb-row);height:var(--sb-row);display:grid;place-items:center}
+/* cam ikon kutusu */
+.sidebar .nav-ico svg{position:relative;z-index:1;transition:transform .35s var(--sb-ease),color .25s ease}
+.sidebar .nav-link:hover .nav-ico svg{transform:scale(1.06)}
+.sidebar .nav-link.active .nav-ico svg{animation:sb-pop .5s var(--sb-ease)}
+
+.sidebar .nav-text{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:clip;
+  transition:opacity .26s ease calc(.1s + var(--i,0) * 22ms),transform .45s var(--sb-ease) calc(.05s + var(--i,0) * 22ms),filter .4s ease calc(.06s + var(--i,0) * 22ms)}
+/* bildirim: kırmızı cam rozet (telefon uygulaması gibi) */
+.sidebar .nav-count,.sidebar .nav-dot{display:grid;place-items:center;color:#fff;font-weight:700;-webkit-font-smoothing:antialiased;
+  background:linear-gradient(155deg,var(--badge-hi),var(--badge-lo));border:1px solid var(--badge-edge);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.55),0 4px 10px -4px var(--badge-glow)}
+.sidebar .nav-count{margin-right:12px;min-width:24px;height:24px;padding:0 7px;border-radius:999px;font-size:12.5px;line-height:24px;transition:opacity .2s ease .15s}
+.sidebar .nav-dot{position:absolute;top:0;right:-2px;z-index:2;min-width:22px;height:22px;padding:0 6px;border-radius:999px;font-size:12px;line-height:22px;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.55),0 0 0 2px var(--surface-2),0 4px 10px -4px var(--badge-glow);
+  opacity:0;transform:scale(.4);transition:opacity .2s ease,transform .3s var(--sb-ease)}
+
+/* ===== Alt bölüm ===== */
+.sidebar .sidebar-bottom{margin-top:auto;padding:0;min-width:0}
+.sidebar .sb-note{display:grid;grid-template-rows:1fr;margin-bottom:10px;transition:grid-template-rows var(--sb-time) var(--sb-ease),opacity .25s ease .1s,margin .3s ease}
+.sidebar .sb-note>div{min-height:0;overflow:hidden}
+html .sidebar .logout{padding:0;margin:0;color:var(--muted);font-size:13px}
+html .sidebar .logout:hover:not(:disabled){background:color-mix(in srgb,var(--hover) 55%,transparent);color:var(--heading)}
+.sidebar .logout:disabled{opacity:.5;cursor:default}
+
+@keyframes sb-pop{0%{transform:scale(.86)}100%{transform:scale(1)}}
+
+/* ===== Masaüstü: genişlet / daralt ===== */
+.sb-toggle{display:none}
+@media(min-width:901px){
+  html .sidebar{--sb-w:248px;width:var(--sb-w);flex:0 0 var(--sb-w);overflow:visible;
+    transition:width var(--sb-time) var(--sb-ease),flex-basis var(--sb-time) var(--sb-ease),padding var(--sb-time) var(--sb-ease)}
+  html .sidebar[data-ready='false']{transition:none}
+  html .sidebar[data-collapsed='true']{--sb-w:77px}  /* 76 + 1px kenar çizgisi: içerik tam 44px */
+
+
+  /* aç/kapa düğmesi: cam, çift ok. Tek animasyon: oklar durum değişince yaylanarak yön çevirir. */
+  .sb-toggle{display:grid;place-items:center;position:absolute;top:26px;right:-13px;z-index:40;width:26px;height:26px;padding:0;border-radius:50%;
+    border:1px solid var(--glass-edge);color:var(--sb-ink);cursor:pointer;
+    background:linear-gradient(150deg,var(--glass-hi),var(--glass-lo));
+    box-shadow:inset 0 1px 0 var(--glass-edge),0 1px 2px var(--glass-shadow-soft),0 10px 18px -10px var(--glass-shadow);
+    -webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);
+    transition:box-shadow .3s ease,transform .3s var(--sb-ease),color .2s ease}
+  /* üstüne gelince yerinde kalır; renk ve ışık halkasıyla tepki verir */
+  .sb-toggle:hover{color:var(--drop-ink);border-color:var(--drop-edge);
+    background:linear-gradient(150deg,color-mix(in srgb,var(--drop-a) 85%,var(--glass-hi)),color-mix(in srgb,var(--drop-b) 70%,var(--glass-lo)));
+    box-shadow:inset 0 1px 0 var(--glass-edge),0 1px 2px var(--glass-shadow-soft),0 0 0 4px color-mix(in srgb,var(--drop-glow) 20%,transparent)}
+  .sb-toggle:active{transform:scale(.93);transition-duration:.1s}
+  :root[data-theme='dark'] .sb-toggle{box-shadow:inset 0 1px 0 rgba(255,255,255,.12),0 6px 12px -8px rgba(0,0,0,.6);background:linear-gradient(150deg,rgba(255,255,255,.12),rgba(255,255,255,.04));-webkit-backdrop-filter:none;backdrop-filter:none}
+  :root[data-theme='dark'] .sb-toggle:hover{background:linear-gradient(150deg,color-mix(in srgb,var(--drop-a) 90%,transparent),color-mix(in srgb,var(--drop-b) 80%,transparent));box-shadow:inset 0 1px 0 rgba(255,255,255,.18),0 0 0 4px color-mix(in srgb,var(--drop-glow) 24%,transparent)}
+  .sb-toggle:focus-visible{outline:2px solid var(--secondary);outline-offset:2px}
+  /* yalnızca menünün üstündeyken görünür; çıkınca solarak kaybolur */
+  .sb-toggle{opacity:0;scale:.82;translate:-8px 0;pointer-events:none;
+    transition:opacity .28s ease .12s,scale .32s var(--sb-ease) .12s,translate .32s var(--sb-ease) .12s,box-shadow .3s ease,transform .3s var(--sb-ease),color .2s ease}
+  .sidebar:hover .sb-toggle,.sb-toggle:focus-visible{opacity:1;scale:1;translate:0 0;pointer-events:auto;
+    transition:opacity .22s ease,scale .36s var(--sb-ease),translate .36s var(--sb-ease),box-shadow .3s ease,transform .3s var(--sb-ease),color .2s ease}
+  /* tek animasyon: oklar yarım tur döner ve durur (yaylanma yok) */
+  .sb-arrows{display:grid;place-items:center;transform:rotate(var(--spin,0deg));transition:transform .5s cubic-bezier(.65,0,.35,1)}
+
+  .sidebar[data-collapsed='true'] .brand-name{opacity:0;transform:translateX(-10px);filter:blur(4px);pointer-events:none;transition-delay:0s,0s,0s}
+  .sidebar[data-collapsed='true'] .nav-text{opacity:0;transform:translateX(-12px);filter:blur(4px);pointer-events:none;transition:opacity .12s ease,transform .22s ease,filter .14s ease}
+  .sidebar[data-collapsed='true'] .nav-count{opacity:0;pointer-events:none;transition:opacity .1s ease}
+  .sidebar[data-collapsed='true'] .nav-dot{opacity:1;transform:none}
+  .sidebar[data-collapsed='true'] .sb-note{grid-template-rows:0fr;opacity:0;margin-bottom:0;transition-delay:0s,0s,0s}
+
+  .sidebar[data-collapsed='true'] .nav-link::after{content:attr(data-label);position:absolute;left:calc(100% + 16px);top:50%;z-index:50;
+    padding:7px 11px;border-radius:9px;background:var(--heading);color:var(--surface);font-size:12px;font-weight:600;white-space:nowrap;
+    opacity:0;transform:translate(-6px,-50%);pointer-events:none;transition:opacity .15s ease,transform .25s var(--sb-ease)}
+  .sidebar[data-collapsed='true'] .nav-link:hover::after,.sidebar[data-collapsed='true'] .nav-link:focus-visible::after{
+    opacity:1;transform:translate(0,-50%);transition-delay:.35s}
+}
+
+/* ===== Mobil: mevcut çekmece menü ===== */
+@media(max-width:900px){
+  .sidebar .sb-scroll{overflow-y:auto;overscroll-behavior:contain}
+  html .sidebar .nav-link{min-height:var(--sb-row)}
+}
+
+@media(prefers-reduced-motion:reduce){
+  .sidebar,.sidebar *{transition-duration:.01ms!important;transition-delay:0s!important;animation:none!important}
+}
+
+/* ===== Logo: eski düz hâli (temanın ana rengi), "m" ölçülerek ortalandı ===== */
+html .brand-mark{display:flex;align-items:center;justify-content:center;width:36px;height:36px;flex:0 0 36px;border-radius:12px;box-sizing:border-box;
+  padding:0 2.5px 5.9px 0;font:700 25px/1 Mulish,sans-serif;letter-spacing:-2px;background:var(--primary);color:var(--on-primary)}
+
+/* alt bölüm: ince ayraç, ayarlar ve çıkış */
+.sidebar .sidebar-bottom{border-top:1px solid color-mix(in srgb,var(--border) 70%,transparent);padding-top:10px}
+html .sidebar .settings-link{padding:0;margin:0 0 2px;color:var(--muted);font-size:13px}
+html .sidebar .settings-link:hover{background:color-mix(in srgb,var(--hover) 55%,transparent);color:var(--heading)}
+html .sidebar .settings-link.active{background:color-mix(in srgb,var(--hover) 80%,transparent);color:var(--heading)}
+
+/* ===== Düz (camsız) görünüm: damla, rozet ve düğme sade ===== */
+html .sidebar .nav-indicator i,html:root[data-theme] .sidebar .nav-indicator i{background:color-mix(in srgb,#3b6df0 15%,var(--surface-2));border:1px solid color-mix(in srgb,#3b6df0 32%,transparent);box-shadow:0 6px 14px -10px rgba(59,109,240,.55);border-radius:22px}
+html:root[data-theme='dark'] .sidebar .nav-indicator i{background:color-mix(in srgb,#6096ff 22%,transparent);border-color:color-mix(in srgb,#8fb4ff 38%,transparent);box-shadow:none}
+html .sidebar nav .nav-link.active .nav-ico svg{color:#2f5fe0}
+html:root[data-theme='dark'] .sidebar nav .nav-link.active .nav-ico svg{color:#a9c4ff}
+html .sidebar .nav-indicator i::before,html:root[data-theme] .sidebar .nav-indicator i::before{display:none}
+html .sidebar nav .nav-link.active{color:var(--heading)}
+html .sidebar .nav-count,html .sidebar .nav-dot{background:#e5484d;border:0;box-shadow:none;text-shadow:none}
+@media(min-width:901px){
+  html .sb-toggle,html:root[data-theme] .sb-toggle{background:var(--surface);color:var(--muted);border:1px solid var(--border);box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none}
+  html .sb-toggle:hover,html:root[data-theme] .sb-toggle:hover{background:var(--hover);color:var(--heading);border-color:var(--border);box-shadow:none}
+}
+
+html .sidebar .settings-link.active,html .sidebar .profile-link.active{font-weight:800;color:var(--heading)}
+html .sidebar .settings-link.active .nav-ico svg{color:var(--heading)}
+/* alt satır aktif işareti: animasyonsuz, sade */
+html .sidebar .settings-link.active,html .sidebar .profile-link.active{background:color-mix(in srgb,#3b6df0 9%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,#3b6df0 26%,transparent);border-radius:16px;transition:none}
+html .sidebar .settings-link.active .nav-ico svg{color:#2f5fe0}
+html:root[data-theme='dark'] .sidebar .settings-link.active .nav-ico svg{color:#a9c4ff}
+html:root[data-theme='dark'] .sidebar .settings-link.active,html:root[data-theme='dark'] .sidebar .profile-link.active{background:color-mix(in srgb,#6096ff 14%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,#8fb4ff 28%,transparent)}
+
+/* alt satırlar aktifken damlacıkla birebir aynı görünüm */
+html .sidebar .settings-link.active,html .sidebar .profile-link.active{background:color-mix(in srgb,#3b6df0 15%,var(--surface-2));border:1px solid color-mix(in srgb,#3b6df0 32%,transparent);box-shadow:0 6px 14px -10px rgba(59,109,240,.55);border-radius:22px;transition:none}
+html:root[data-theme='dark'] .sidebar .settings-link.active,html:root[data-theme='dark'] .sidebar .profile-link.active{background:color-mix(in srgb,#6096ff 22%,transparent);border-color:color-mix(in srgb,#8fb4ff 38%,transparent);box-shadow:none}
+
+/* alt grup damlacığı: üsttekiyle aynı pill, satırlar arasında kayar */
+html .sidebar .settings-link.active,html .sidebar .profile-link.active{background:transparent!important;border:0!important;box-shadow:none!important}
+.sidebar .sidebar-bottom{position:relative}
+.sidebar .sidebar-bottom .nav-link,.sidebar .sidebar-bottom .logout{position:relative;z-index:1}
+
+/* karşılama bildirimi */
+.sidebar .greet-toast{display:grid;gap:2px;margin:18px 4px 0 0;padding:12px 14px;border-radius:18px;background:color-mix(in srgb,#3b6df0 9%,var(--surface-2));border:1px solid color-mix(in srgb,#3b6df0 22%,transparent);animation:greet-in .55s cubic-bezier(.22,1,.36,1) both}
+.sidebar .greet-toast[data-phase='out']{animation:greet-out .5s cubic-bezier(.5,0,.8,.4) both}
+.sidebar .greet-toast strong{font-size:13.5px;font-weight:800;color:var(--heading)}
+.sidebar .greet-toast small{font-size:11.5px;color:var(--muted);text-transform:capitalize}
+@keyframes greet-in{from{opacity:0;transform:translateX(-120%)}to{opacity:1;transform:none}}
+@keyframes greet-out{from{opacity:1;transform:none}to{opacity:0;transform:translateX(-120%)}}
+html[data-motion='reduce'] .sidebar .greet-toast{animation-duration:.01s}
+
+/* karşılama bildirimi: yeniden tasarım — kart + ikon rozeti + azalan süre çizgisi */
+.sidebar .greet-toast{position:relative;overflow:hidden;display:flex;align-items:center;gap:12px;margin:20px 6px 0 0;padding:13px 16px;border-radius:20px;background:var(--surface);border:1px solid var(--border);box-shadow:0 14px 30px -18px rgba(20,24,40,.35),0 2px 6px -2px rgba(20,24,40,.08);--tone:#f59e0b}
+.sidebar .greet-toast[data-tone='day']{--tone:#3b6df0}
+.sidebar .greet-toast[data-tone='pm']{--tone:#7c5cf0}
+.sidebar .greet-ico{flex:0 0 38px;width:38px;height:38px;display:grid;place-items:center;border-radius:13px;color:var(--tone);background:color-mix(in srgb,var(--tone) 14%,transparent)}
+.sidebar .greet-copy{display:grid;gap:2px;min-width:0}
+.sidebar .greet-copy strong{font-size:13.5px;font-weight:800;color:var(--heading);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sidebar .greet-copy small{font-size:11.5px;color:var(--muted);text-transform:capitalize;white-space:nowrap}
+.sidebar .greet-toast[data-kind='notice'] .greet-copy small{text-transform:none}
+.sidebar:not([data-collapsed='true']) .greet-toast[data-kind='notice'] .greet-copy small{white-space:normal;line-height:1.35}
+
+/* daralmış menüde bildirim: sayfa başlığının yanında, başlıkla aynı yükseklikte; yazının içinden çıkar, yazının içine geri girer */
+.sidebar[data-collapsed='true'] .greet-toast{position:fixed;top:26px;right:32px;left:auto;width:auto;margin:0;z-index:70;gap:9px;padding:0 16px;border-radius:99px;animation-name:greet-in-r;box-shadow:0 8px 20px -16px rgba(20,24,40,.4);box-sizing:border-box}
+.sidebar[data-collapsed='true'] .greet-toast[data-phase='out']{animation-name:greet-out-r}
+.sidebar[data-collapsed='true'] .greet-ico{flex-basis:24px;width:24px;height:24px;border-radius:50%}
+.sidebar[data-collapsed='true'] .greet-ico svg{width:13px;height:13px}
+.sidebar[data-collapsed='true'] .greet-copy{display:flex;align-items:baseline;gap:8px}
+.sidebar[data-collapsed='true'] .greet-copy strong{font-size:13px}
+.sidebar[data-collapsed='true'] .greet-copy small{font-size:11.5px}
+@keyframes greet-in-r{from{opacity:0;transform:translateX(-44px) scale(.94)}to{opacity:1;transform:none}}
+@keyframes greet-out-r{from{opacity:1;transform:none}to{opacity:0;transform:translateX(-44px) scale(.94)}}

@@ -1,8 +1,13 @@
 import React from 'react'
 import { createRoot } from 'react-dom/client'
-import { BrowserRouter } from 'react-router-dom'
-import App from './ui'
+import { BrowserRouter, MemoryRouter } from 'react-router-dom'
+import App, { PreviewApp } from './ui'
 import './style.css'
 import './theme.css'
+import './sidebar.css'
+import { initPreferences } from './preferences'
 
-createRoot(document.getElementById('root')!).render(<React.StrictMode><BrowserRouter><App /></BrowserRouter></React.StrictMode>)
+initPreferences()
+
+const preview = window.location.pathname === '/onizleme-demo'
+createRoot(document.getElementById('root')!).render(<React.StrictMode>{preview ? <MemoryRouter><PreviewApp /></MemoryRouter> : <BrowserRouter><App /></BrowserRouter>}</React.StrictMode>)

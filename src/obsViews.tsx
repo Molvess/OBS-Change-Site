@@ -1,10 +1,11 @@
+import { Dropdown } from './academicUi'
 import { useState } from 'react'
 import { NavLink } from 'react-router-dom'
 import { ArrowRight, ShieldCheck } from 'lucide-react'
 import type { ObsBundle } from './obs'
 import { splitAcademicPeriod } from './calendarLayout'
 import { WeeklyCalendar } from './weeklyCalendar'
-import { SortTh, ThemePicker, letterTone, useTableSort } from './academicUi'
+import { SortTh, letterTone, useTableSort } from './academicUi'
 
 const fmt = (value: number | null | undefined) => value == null ? '—' : value.toLocaleString('tr-TR', { maximumFractionDigits: 2 })
 const captured = (iso?: string) => iso ? new Date(iso).toLocaleString('tr-TR', { dateStyle: 'short', timeStyle: 'short' }) : '—'
@@ -63,7 +64,7 @@ function ObsGradesBody({source}:{source:NonNullable<ObsBundle['grades']>}) {
   })
   return <><Head title="Notlarım" text="OBS’de görünen not alanları aynen aktarılmıştır." at={source.capturedAt}/>
     <TrackPicker tracks={tracks} value={selectedTrack} onChange={value=>{setTrack(value);setYear('');setSeason('')}}/>
-    <div className="obs-toolbar"><div className="academic-period-controls"><label>Akademik yıl<select className="select" value={selectedYear} onChange={event=>{setSeason(selectedSeason);setYear(event.target.value)}} aria-label="Not akademik yılı">{years.map(item=><option key={item} value={item}>{item}</option>)}</select></label><label>Dönem<select className="select" value={selectedSeason} onChange={event=>setSeason(event.target.value)} aria-label="Not dönemi">{seasons.map(item=><option key={item} value={item}>{item||'Dönem belirtilmemiş'}</option>)}</select></label></div><span aria-live="polite">{rows.length} ders</span></div>
+    <div className="obs-toolbar"><div className="academic-period-controls"><label>Akademik yıl<Dropdown value={selectedYear} onChange={event=>{setSeason(selectedSeason);setYear(event.target.value)}} aria-label="Not akademik yılı">{years.map(item=><option key={item} value={item}>{item}</option>)}</Dropdown></label><label>Dönem<Dropdown value={selectedSeason} onChange={event=>setSeason(event.target.value)} aria-label="Not dönemi">{seasons.map(item=><option key={item} value={item}>{item||'Dönem belirtilmemiş'}</option>)}</Dropdown></label></div><span aria-live="polite">{rows.length} ders</span></div>
     <section className="panel"><div className="panel-heading"><h2>Ders notları</h2></div><div className="table-wrap"><table><thead><tr><SortTh id="course" sort={sort} toggle={toggle}>Ders</SortTh><SortTh id="inTerm" sort={sort} toggle={toggle}>Yıl içi</SortTh><SortTh id="success" sort={sort} toggle={toggle}>Başarı notu</SortTh><SortTh id="letter" sort={sort} toggle={toggle}>Harf</SortTh><SortTh id="instructor" sort={sort} toggle={toggle}>Öğretim üyesi</SortTh></tr></thead><tbody>{sorted.map((course, index) => <tr key={`${course.code}-${index}`}><td><strong>{course.name}</strong><small className="obs-code">{course.code}</small></td><td>{course.inTermScore || '—'}</td><td>{course.successScore || '—'}</td><td><span className={`letter-badge ${letterTone(course.letter)}`}>{course.letter || 'Bekleniyor'}</span></td><td>{course.instructor || '—'}</td></tr>)}</tbody></table></div></section><Note/></>
 }
 
@@ -80,7 +81,7 @@ export function ObsTranscript({ data }: { data: ObsBundle }) {
   return <><Head title="Transkript" text="OBS transkriptinde yayımlanan dersler ve ortalamalar." at={source.capturedAt}/>
     <TrackPicker tracks={tracks} value={selectedTrack} onChange={value=>{setTrack(value);setSelected('all')}}/>
     <div className="transcript-hero"><div><span>GENEL NOT ORTALAMASI</span><strong>{fmt(displayGpa)} <small>/ 4,00</small></strong><p>OBS transkriptindeki değer</p></div><div className="transcript-hero-side"><div><span>Toplam ders</span><strong>{trackTerms.reduce((n, item) => n + item.courses.length, 0)}</strong></div><div><span>Tamamlanan AKTS</span><strong>{fmt(trackTerms.at(-1)?.completedEcts)}</strong></div></div></div>
-    <div className="obs-toolbar"><select className="select" value={selected} onChange={event => setSelected(event.target.value)} aria-label="Transkript dönemi"><option value="all">Tüm dönemler</option>{trackTerms.map((item, index) => <option key={index} value={index}>{item.label}</option>)}</select></div>
+    <div className="obs-toolbar"><Dropdown value={selected} onChange={event => setSelected(event.target.value)} aria-label="Transkript dönemi"><option value="all">Tüm dönemler</option>{trackTerms.map((item, index) => <option key={index} value={index}>{item.label}</option>)}</Dropdown></div>
     <div className="period-list">{terms.map((term, index) => <TranscriptTerm key={`${term.label}-${index}`} term={term}/>)}</div><Note/></>
 }
 
@@ -114,7 +115,7 @@ function AttendanceTable({courses}:{courses:NonNullable<ObsBundle['attendance']>
 export function ObsProfile({ data }: { data: ObsBundle }) {
   const student = data.transcript?.profile || data.schedule?.profile
   if (!student) return <Missing title="Profilim" path="Transkript veya Haftalık Ders Programı"/>
-  return <><Head title="Profilim" text="OBS ekranında görünen temel öğrenci bilgileri."/><section className="panel"><div className="obs-profile"><div><span>Ad soyad</span><strong>{student.name || '—'}</strong></div><div><span>Öğrenci numarası</span><strong>{student.studentNo || '—'}</strong></div><div><span>Program</span><strong>{student.program || '—'}</strong></div><div><span>Durum</span><strong>{student.status || '—'}</strong></div></div></section><ThemePicker/><Note/></>
+  return <><Head title="Profilim" text="OBS ekranında görünen temel öğrenci bilgileri."/><section className="panel"><div className="obs-profile"><div><span>Ad soyad</span><strong>{student.name || '—'}</strong></div><div><span>Öğrenci numarası</span><strong>{student.studentNo || '—'}</strong></div><div><span>Program</span><strong>{student.program || '—'}</strong></div><div><span>Durum</span><strong>{student.status || '—'}</strong></div></div></section><Note/></>
 }
 
 export function ObsExams() { return <><Head title="Sınavlar" text="Sınav programı aktarımı henüz eklenmedi."/><div className="obs-empty"><h2>Sınavlarını resmî OBS’den kontrol et</h2><p>Bu ekranda henüz gerçek sınav takvimi gösterilmiyor.</p><a className="text-link" href="https://obs.bozok.edu.tr/dashboard.aspx" target="_blank" rel="noopener noreferrer">Resmî OBS’yi aç ↗</a></div></> }

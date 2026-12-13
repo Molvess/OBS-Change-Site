@@ -2,10 +2,10 @@ import { z } from 'zod'
 
 export const periodSchema = z.object({ id: z.string(), label: z.string(), short: z.string() })
 export const courseSchema = z.object({ id: z.string(), code: z.string(), name: z.string(), instructor: z.string(), credits: z.number(), ects: z.number(), color: z.string() })
-export const meetingSchema = z.object({ id: z.string(), courseId: z.string(), day: z.number().min(1).max(7), start: z.string(), end: z.string(), location: z.string().nullable(), mode: z.enum(['in-person','online']) })
+export const meetingSchema = z.object({ id: z.string(), courseId: z.string(), periodId: z.string().optional(), day: z.number().min(1).max(7), start: z.string(), end: z.string(), location: z.string().nullable(), mode: z.enum(['in-person','online']) })
 export const attendanceSchema = z.object({ courseId: z.string(), missed: z.number().min(0), allowed: z.number().min(0), total: z.number().min(0), records: z.array(z.object({ date: z.string(), hours: z.number(), note: z.string() })) })
-export const gradeSchema = z.object({ courseId: z.string(), periodId: z.string(), score: z.number().min(0).max(100).nullable(), letter: z.string().nullable(), points: z.number().min(0).max(4).nullable(), publishedAt: z.string().nullable() })
-export const examSchema = z.object({ id: z.string(), courseId: z.string(), title: z.string(), date: z.string(), start: z.string(), end: z.string(), location: z.string().nullable() })
+export const gradeSchema = z.object({ courseId: z.string(), periodId: z.string(), score: z.number().min(0).max(100).nullable(), letter: z.string().nullable(), points: z.number().min(0).max(4).nullable(), publishedAt: z.string().nullable(), midterm: z.number().min(0).max(100).nullable().optional(), final: z.number().min(0).max(100).nullable().optional() })
+export const examSchema = z.object({ id: z.string(), courseId: z.string(), periodId: z.string().optional(), title: z.string(), date: z.string(), start: z.string(), end: z.string(), location: z.string().nullable() })
 export const snapshotSchema = z.object({
   student: z.object({ name: z.string(), initials: z.string(), studentNo: z.string(), program: z.string(), school: z.string(), level: z.string(), status: z.string(), admission: z.string() }),
   periods: z.array(periodSchema), activePeriodId: z.string(), courses: z.array(courseSchema), meetings: z.array(meetingSchema), attendance: z.array(attendanceSchema), grades: z.array(gradeSchema), exams: z.array(examSchema),

@@ -24,7 +24,9 @@ work/
 outputs/
 extension/
 selamlar
+ModernOBS-tum-degisiklikler/
 *.jpg
+!public/hero-bozok.jpg
 *.jpeg
 *.pdf
 Thumbs.db
