@@ -16,8 +16,8 @@ function prepare(html:string) {
   return $
 }
 function profile($:CheerioAPI) {
-  const values={name:'',studentNo:'',program:'',status:''}
-  const labels:Record<string,keyof typeof values>={'ad soyad':'name','öğrenci no':'studentNo','program':'program','durum':'status'}
+  const values={name:'',studentNo:'',program:'',status:'',school:'',level:'',admission:''}
+  const labels:Record<string,keyof typeof values>={'ad soyad':'name','öğrenci no':'studentNo','program':'program','durum':'status','okul':'school','birim':'school','eğitim düzeyi':'level','öğrenim düzeyi':'level','kayıt tarihi':'admission','kayıt dönemi':'admission'}
   $('tr').each((_,row)=>{
     const cells=$(row).children('td').toArray()
     cells.forEach((cell,index)=>{
@@ -95,7 +95,7 @@ export function parseGrades(html:string):NonNullable<ObsBundle['grades']> {
   const terms=tables.map(table=>{
     const courses=$(table).find('tr').toArray().map(row=>{
       const get=(suffix:string)=>clean($(row).find(`[id$="_${suffix}"]`).text())
-      return {code:get('tdDersKodu'),name:get('tdDersAdi'),instructor:get('tdOgretimUyesi'),inTermScore:get('tdYid')||null,successScore:get('tdBn')||null,letter:get('tdHbn')||null}
+      return {code:get('tdDersKodu'),name:get('tdDersAdi'),instructor:get('tdOgretimUyesi'),inTermScore:get('tdYid')||null,finalScore:get('tdFn')||get('tdFinal')||null,successScore:get('tdBn')||null,letter:get('tdHbn')||null}
     }).filter(c=>c.code&&c.name)
     return {label:termBefore($,table),track:trackBefore($,table),courses}
   }).filter(t=>t.courses.length)

@@ -37,7 +37,7 @@ const abbr=(name?:string)=>{
   const letters=words.length>1?words.slice(0,3).map(w=>w[0]).join(''):(words[0]??'').slice(0,3)
   return letters.toLocaleUpperCase('tr-TR')
 }
-const attendanceOf=(s:Snapshot,periodId:string)=>s.attendance.filter(a=>s.grades.some(g=>g.courseId===a.courseId&&g.periodId===periodId))
+const attendanceOf=(s:Snapshot,periodId:string)=>'officialGpa' in s ? (periodId===s.activePeriodId?s.attendance:[]) : s.attendance.filter(a=>s.grades.some(g=>g.courseId===a.courseId&&g.periodId===periodId))
 const shownGpa=(s:Snapshot, period?:string)=>{
   const real=s as RealSnapshot
   if(period && real.termGpas && period in real.termGpas) return real.termGpas[period]
@@ -165,7 +165,7 @@ function Dashboard({s}:{s:Snapshot}) {
   const next=todays.find(m=>m.end>new Intl.DateTimeFormat('en-GB',{hour:'2-digit',minute:'2-digit',hour12:false}).format(today)) ?? [...activeMeetings].filter(m=>m.day>day).sort((a,b)=>a.day-b.day||a.start.localeCompare(b.start))[0] ?? [...s.meetings].sort((a,b)=>a.day-b.day||a.start.localeCompare(b.start))[0]
   const risky=attendanceOf(s,s.activePeriodId).filter(a=>attendanceStatus(a)!=='good')
   const upcoming=s.exams.filter(e=>(e.periodId??s.activePeriodId)===s.activePeriodId&&closeToNow(e.date)).sort((a,b)=>a.date.localeCompare(b.date))
-  const recent=activeGrades.filter(g=>g.publishedAt).sort((a,b)=>b.publishedAt!.localeCompare(a.publishedAt!)).slice(0,3)
+  const recent=activeGrades.filter(g=>g.publishedAt || ('officialGpa' in s && (g.letter || g.score!==null))).sort((a,b)=>(b.publishedAt??'').localeCompare(a.publishedAt??'')).slice(0,3)
   const fmtGpa = (currentGpa===null?null:gpaShown)?.toLocaleString('tr-TR',{minimumFractionDigits:2,maximumFractionDigits:2}) ?? '—'
   const where = (m: {mode?: string, location?: string | null}) => m.mode==='online' ? 'Çevrim içi' : m.location ?? 'Konum belirtilmemiş'
   return <div className="dash" data-anim={dIntro?'rich':'lite'}>
@@ -192,11 +192,12 @@ function Dashboard({s}:{s:Snapshot}) {
           </section>
         </div>
         <section className="dash-sec"><div className="dash-sec-head"><h2>Son not güncellemeleri</h2><NavLink to="/notlar" className="text-link">Tüm notlar <ArrowRight size={14}/></NavLink></div>
-          {recent.length ? recent.map(g=><div className="dash-row" key={g.courseId}><span className={`course-icon ${courseFor(s,g.courseId)?.color}`}>{abbr(courseFor(s,g.courseId)?.name)}</span><div className="dash-info"><strong>{courseFor(s,g.courseId)?.name}</strong><span>{fmtDate(g.publishedAt!)}</span></div><span className="gr-badge" data-letter={g.letter ?? ''}>{g.letter}</span></div>) : <Empty text="Henüz yayımlanmış not yok."/>}
+          {recent.length ? recent.map(g=><div className="dash-row" key={g.courseId}><span className={`course-icon ${courseFor(s,g.courseId)?.color}`}>{abbr(courseFor(s,g.courseId)?.name)}</span><div className="dash-info"><strong>{courseFor(s,g.courseId)?.name}</strong><span>{g.publishedAt?fmtDate(g.publishedAt):'OBS not kaydı'}</span></div><span className="gr-badge" data-letter={g.letter ?? ''}>{g.letter||'—'}</span></div>) : <Empty text="Henüz yayımlanmış not yok."/>}
         </section>
       </div>
       <aside className="dash-side" aria-label="Duyurular"><div className="dash-sec-head"><h2>Duyurular</h2><DemoOnly><span className="muted-small">Demo içerik</span></DemoOnly></div>
         {s.announcements.map(a=><div className="dash-note" key={a.id}><div className={`announcement-dot ${a.important?'important':''}`}/><div><strong>{a.title}</strong><p>{a.body}</p><span>{fmtDate(a.date)}</span></div></div>)}
+        {!s.announcements.length&&<Empty text="Henüz duyuru bulunmuyor."/>}
       </aside>
     </div>
   </div>}
@@ -240,6 +241,7 @@ function Timetable({s}:{s:Snapshot}) {
 const STATE_TEXT={good:'İyi',warning:'Dikkat',danger:'Kritik'} as const
 const PIPS=8 // her derste sabit 8 parça; kalan hakka oranla dolar
 function AttendancePage({s}:{s:Snapshot}) {
+  const unknown='attendanceUnknown' in s && (s as RealSnapshot).attendanceUnknown
   const intro=useRichIntro('attendance')
   const [shown,setShown]=useState(!intro)
   useEffect(()=>{if(!intro)return;const f=requestAnimationFrame(()=>setShown(true));return()=>cancelAnimationFrame(f)},[intro])
@@ -257,15 +259,15 @@ function AttendancePage({s}:{s:Snapshot}) {
   const total=records.reduce((n,a)=>n+a.missed,0)
   const allowed=records.reduce((n,a)=>n+a.allowed,0)
   const counted=useCountUp(total,intro)
-  const danger=records.filter(a=>attendanceStatus(a)==='danger').length
-  const warning=records.filter(a=>attendanceStatus(a)==='warning').length
+  const danger=unknown?0:records.filter(a=>attendanceStatus(a)==='danger').length
+  const warning=unknown?0:records.filter(a=>attendanceStatus(a)==='warning').length
   const R=54,C=2*Math.PI*R,frac=allowed?Math.min(1,total/allowed):0
   return <div className={`gr-page att-page ${intro?'gr-intro':''}`}>
     <Heading eyebrow="" title="Devamsızlık" action={<Dropdown value={period} onChange={e=>setPeriod(e.target.value)} aria-label="Dönem seç">{s.periods.map(p=><option key={p.id} value={p.id}>{p.label}</option>)}</Dropdown>}/>
     <div className="gr-hero">
       <div className="gr-ring" aria-label={`Toplam ${total} saat devamsızlık`}>
         <svg viewBox="0 0 128 128" aria-hidden="true"><circle cx="64" cy="64" r={R} className="gr-ring-bg"/><circle cx="64" cy="64" r={R} className="gr-ring-fg" strokeDasharray={C} strokeDashoffset={shown?C*(1-frac):C} transform="rotate(-90 64 64)"/></svg>
-        <div className="gr-ring-text"><strong>{Math.round(counted)}</strong><span>saat</span></div>
+        <div className="gr-ring-text"><strong>{unknown?'—':Math.round(counted)}</strong><span>{unknown?'kayıt yok':'saat'}</span></div>
       </div>
       <div className="gr-hero-info">
         <div className="gr-hero-label">Toplam devamsızlığın</div>
@@ -286,12 +288,12 @@ function AttendancePage({s}:{s:Snapshot}) {
             <div className="gr-row att-row" onClick={()=>toggle(a.courseId)}>
               <span className={`course-icon ${c?.color}`}>{abbr(c?.name)}</span>
               <div className="gr-course"><strong>{c?.name}</strong><span>{c?.code} · {c?.instructor}</span></div>
-              <div className="att-num"><div><b>{left}</b><small> / {a.allowed} saat</small></div><div className={`att-pips ${status}`} aria-hidden="true">{Array.from({length:PIPS},(_,k)=><i key={k} className={k<filled?'left':''} style={{'--p':k} as CSSProperties}/>)}</div></div>
-              <div><span className={`att-state ${status}`}><i/>{STATE_TEXT[status]}</span></div>
+              <div className="att-num">{unknown?<span>—</span>:<><div><b>{left}</b><small> / {a.allowed} saat</small></div><div className={`att-pips ${status}`} aria-hidden="true">{Array.from({length:PIPS},(_,k)=><i key={k} className={k<filled?'left':''} style={{'--p':k} as CSSProperties}/>)}</div></>}</div>
+              <div>{unknown?<span className="att-state">Kayıt bekleniyor</span>:<span className={`att-state ${status}`}><i/>{STATE_TEXT[status]}</span>}</div>
               <button type="button" className="tr-toggle att-toggle" aria-expanded={isOpen} aria-controls={`att-${a.courseId}`} aria-label={`${c?.name} yoklama kayıtlarını ${isOpen?'kapat':'aç'}`} onClick={e=>{e.stopPropagation();toggle(a.courseId)}}><ChevronDown size={18}/></button>
             </div>
             <div className="fold-body" id={`att-${a.courseId}`}><div className="att-records">
-              {a.records.length?a.records.map((r,k)=><div className="att-record" key={k}><span>{fmtDate(r.date)}</span><span>{r.note}</span><b>{r.hours} saat</b></div>):<p>Bu ders için devamsızlık kaydı bulunmuyor.</p>}
+              {a.records.length?a.records.map((r,k)=><div className="att-record" key={k}><span>{fmtDate(r.date)}</span><span>{r.note}</span><b>{r.hours} saat</b></div>):<p>{unknown?'Bu dersin devamsızlık saatleri OBS’de henüz yayımlanmamış.':'Bu ders için devamsızlık kaydı bulunmuyor.'}</p>}
             </div></div>
           </div>}):<Empty text="Bu dönem için devamsızlık kaydı bulunmuyor."/>}
       </div>
@@ -315,6 +317,7 @@ function useCountUp(target:number|null,enabled:boolean,ms=900){
   return v
 }
 function Grades({s}:{s:Snapshot}) {
+  const isDemo=useIsDemo()
   const intro = useRichIntro('grades')
   const [period,setPeriod] = useState(s.activePeriodId)
   const [filter,setFilter] = useState<'all'|'published'|'pending'>('all')
@@ -372,7 +375,7 @@ function Grades({s}:{s:Snapshot}) {
     <div className="gr-list">
       <SortHead className="gr-head" toggle={col.toggle} arrow={col.arrow} cells={[null,['course','Ders'],['midterm','Vize'],['final','Final'],['score','Başarı'],['letter','Harf']]}/>
       {col.sorted.map((g,i)=>{const c=courseFor(s,g.courseId)
-        const part=(v:number|null|undefined,label:string)=>v==null?<div className="gr-part wait" aria-label={`${label} bekleniyor`}><small className="gr-lbl">{label}</small><span>Bekleniyor</span></div>:<div className={`gr-part ${v<50?'bad':''}`} style={{'--lc':valueColor(v)} as CSSProperties}><small className="gr-lbl">{label}</small><b>{v}</b><div className="gr-track"><i style={{width:shown?`${v}%`:'0%'}}/></div></div>
+        const part=(v:number|null|undefined,label:string)=>v==null?<div className="gr-part wait" aria-label={`${label} bilgisi yok`}><small className="gr-lbl">{label}</small><span>{!isDemo&&label==='Final'?'OBS’de yok':'Bekleniyor'}</span></div>:<div className={`gr-part ${v<50?'bad':''}`} style={{'--lc':valueColor(v)} as CSSProperties}><small className="gr-lbl">{label}</small><b>{v}</b><div className="gr-track"><i style={{width:shown?`${v}%`:'0%'}}/></div></div>
         return <div className="gr-row" key={g.courseId} data-letter={g.letter ?? ''} style={{'--i':i} as CSSProperties}>
           <span className={`course-icon ${c?.color}`}>{abbr(c?.name)}</span>
           <div className="gr-course"><strong>{c?.name}</strong><span>{c?.code} · {c?.credits} kredi · {c?.ects} AKTS</span></div>
@@ -403,7 +406,7 @@ function Transcript({s}:{s:Snapshot}) {
   const filtered=period==='all'?s.periods:s.periods.filter(p=>p.id===period)
   const cumulative=shownGpa(s)
   const done=s.grades.filter(g=>g.points!==null)
-  const earned=done.filter(g=>(g.points??0)>=2).reduce((n,g)=>n+(courseFor(s,g.courseId)?.ects??0),0)
+  const earned='officialEarned' in s && (s as RealSnapshot).officialEarned!==null ? (s as RealSnapshot).officialEarned! : done.filter(g=>(g.points??0)>=2).reduce((n,g)=>n+(courseFor(s,g.courseId)?.ects??0),0)
   const counted=useCountUp(cumulative,intro)
   const R=54,C=2*Math.PI*R,frac=cumulative===null?0:cumulative/4
   return <div className={`gr-page tr-page ${intro?'gr-intro':''}`}>
@@ -528,7 +531,7 @@ function Profile({s}:{s:Snapshot}) {
     <Heading eyebrow="" title="Profilim"/>
     <section className="tr-term pf-card">
       <div className="tr-term-head pf-head"><h2>Öğrenci bilgileri</h2></div>
-      <div className="pf-rows">{rows.map(([k,v],i)=><div className="pf-row" key={k} style={{'--i':i} as CSSProperties}><span>{k}</span><strong>{v??'—'}</strong></div>)}</div>
+      <div className="pf-rows">{rows.map(([k,v],i)=><div className="pf-row" key={k} style={{'--i':i} as CSSProperties}><span>{k}</span><strong>{v||'—'}</strong></div>)}</div>
     </section>
   </div>
 }

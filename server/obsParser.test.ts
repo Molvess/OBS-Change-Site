@@ -4,7 +4,7 @@ describe('OBS HTML field mapping',()=>{
  it('reads the whitelisted student profile from div columns and excludes national identity',()=>{
   const html='<div class="row"><div><b>T.C. kimlik no. :</b></div><div>fixture-national-id</div></div><div class="row"><div><b>Öğrenci no:</b></div><div>DEMO-PRIVATE</div></div><div class="row"><div><b>Ad soyad:</b></div><div>Örnek Öğrenci</div></div><div class="row"><div><b>Program :</b></div><div>Örnek Program</div></div><div class="row"><div><b>Durum:</b></div><div>Aktif</div></div>'
   const result=formIdentity(html)
-  expect(result.profile).toEqual({name:'Örnek Öğrenci',studentNo:'DEMO-PRIVATE',program:'Örnek Program',status:'Aktif'})
+  expect(result.profile).toEqual({name:'Örnek Öğrenci',studentNo:'DEMO-PRIVATE',program:'Örnek Program',status:'Aktif',school:'',level:'',admission:''})
   expect(JSON.stringify(result)).not.toContain('fixture-national-id')
  })
  it('keeps year-internal marks separate from unpublished success marks',()=>{
