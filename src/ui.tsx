@@ -12,6 +12,8 @@ import { mockProvider } from './provider'
 import { resolveTheme, setThemeMode, THEME_EVENT } from './preferences'
 import { SortHead, useColumnSort } from './sortHead'
 import { Dropdown, SettingsPage, SlideGroup } from './academicUi'
+import type { ObsBundle } from './obs'
+import { realSnapshot, type RealSnapshot } from './realSnapshot'
 
 // Verinin kaynağı: 'demo' = örnek veri, 'obs' = gerçek OBS. Demoya özel yazılar sadece 'demo'da görünür.
 type DataSource = 'demo' | 'obs'
@@ -36,6 +38,12 @@ const abbr=(name?:string)=>{
   return letters.toLocaleUpperCase('tr-TR')
 }
 const attendanceOf=(s:Snapshot,periodId:string)=>s.attendance.filter(a=>s.grades.some(g=>g.courseId===a.courseId&&g.periodId===periodId))
+const shownGpa=(s:Snapshot, period?:string)=>{
+  const real=s as RealSnapshot
+  if(period && real.termGpas && period in real.termGpas) return real.termGpas[period]
+  if(!period && 'officialGpa' in real) return real.officialGpa
+  return gpa(period?s.grades.filter(g=>g.periodId===period):s.grades,s.courses)
+}
 const days = ['Pazartesi','Salı','Çarşamba','Perşembe','Cuma','Cumartesi','Pazar']
 const nav = [
   { to:'/', label:'Genel bakış', icon:LayoutDashboard }, { to:'/ders-programi',label:'Ders programı',icon:CalendarDays },
@@ -148,7 +156,7 @@ function Heading({eyebrow,title,description,action}:{eyebrow:string,title:string
 
 function Dashboard({s}:{s:Snapshot}) {
   const activeGrades=s.grades.filter(g=>g.periodId===s.activePeriodId)
-  const currentGpa=gpa(s.grades,s.courses)
+  const currentGpa=shownGpa(s)
   const dIntro=useRichIntro('dash')
   const gpaShown=useCountUp(currentGpa,dIntro,1000)
   const day=(today.getDay()+6)%7+1
@@ -316,7 +324,7 @@ function Grades({s}:{s:Snapshot}) {
   const grades = s.grades.filter(g => g.periodId === period)
   const published = grades.filter(g => g.score !== null)
   const pending = grades.filter(g => g.score === null)
-  const average = gpa(grades,s.courses)
+  const average = shownGpa(s,period)
   const counted = useCountUp(average,intro)
   const midDone = grades.filter(g => g.midterm != null).length
   const finDone = grades.filter(g => g.final != null).length
@@ -382,7 +390,7 @@ function Grades({s}:{s:Snapshot}) {
 function TermTrend({s,animate,active,onPick}:{s:Snapshot,animate:boolean,active:string,onPick:(id:string)=>void}) {
   const chrono=[...s.periods].reverse()
   return <div className={`tr-trend ${animate?'grow':''}`} role="group" aria-label="Dönem ortalamaları">
-    {chrono.map(p=>{const term=gpa(s.grades.filter(g=>g.periodId===p.id),s.courses);return <button type="button" key={p.id} className={`tr-bar ${active===p.id?'on':''}`} title={`${p.label} · dönem ortalaması ${fmt2(term)}`} onClick={()=>onPick(p.id)}>
+    {chrono.map(p=>{const term=shownGpa(s,p.id);return <button type="button" key={p.id} className={`tr-bar ${active===p.id?'on':''}`} title={`${p.label} · dönem ortalaması ${fmt2(term)}`} onClick={()=>onPick(p.id)}>
       <b>{fmt2(term)}</b><span className="tr-col"><i style={{height:term!==null?`${term/4*100}%`:'0%'}}/></span><em>{p.short}</em></button>})}
   </div>
 }
@@ -393,7 +401,7 @@ function Transcript({s}:{s:Snapshot}) {
   const [shown,setShown]=useState(!intro)
   useEffect(()=>{if(!intro)return;const f=requestAnimationFrame(()=>setShown(true));return()=>cancelAnimationFrame(f)},[intro])
   const filtered=period==='all'?s.periods:s.periods.filter(p=>p.id===period)
-  const cumulative=gpa(s.grades,s.courses)
+  const cumulative=shownGpa(s)
   const done=s.grades.filter(g=>g.points!==null)
   const earned=done.filter(g=>(g.points??0)>=2).reduce((n,g)=>n+(courseFor(s,g.courseId)?.ects??0),0)
   const counted=useCountUp(cumulative,intro)
@@ -424,7 +432,7 @@ function TermBlock({s,periodId,label}:{s:Snapshot,periodId:string,label:string})
   const [closed,setClosed]=useState(()=>readCollapsed().includes(periodId))
   const toggle=()=>setClosed(prev=>{const next=!prev;try{const set=new Set(readCollapsed());if(next)set.add(periodId);else set.delete(periodId);localStorage.setItem(COLLAPSE_KEY,JSON.stringify([...set]))}catch{/* depolama kapalıysa yalnızca bu oturumda geçerli */}return next})
   const grades=s.grades.filter(g=>g.periodId===periodId)
-  const avg=gpa(grades,s.courses)
+  const avg=shownGpa(s,periodId)
   const ects=grades.reduce((n,g)=>n+(courseFor(s,g.courseId)?.ects||0),0)
   const col=useColumnSort(grades,{
     course:{value:g=>courseFor(s,g.courseId)?.name,first:'asc',hints:['A → Z','Z → A']},
@@ -513,7 +521,7 @@ function Profile({s}:{s:Snapshot}) {
   const intro=useRichIntro('profile')
   const done=s.grades.filter(g=>g.points!==null)
   const earned=done.filter(g=>(g.points??0)>=2).reduce((n,g)=>n+(courseFor(s,g.courseId)?.ects??0),0)
-  const avg=gpa(s.grades,s.courses)
+  const avg=shownGpa(s)
   const active=s.periods.find(p=>p.id===s.activePeriodId)?.label
   const rows:[string,string|undefined][]=[['Ad soyad',s.student.name],['Durum',`${s.student.status} öğrenci`],['Öğrenci numarası',s.student.studentNo],['Program',s.student.program],['Okul',s.student.school],['Öğrenim düzeyi',s.student.level],['Kayıt dönemi',s.student.admission],['Aktif dönem',active],['Genel ortalama',fmt2(avg)],['Kazanılan AKTS',String(earned)]]
   return <div className={`gr-page pf-page ${intro?'gr-intro':''}`}>
@@ -527,6 +535,21 @@ function Profile({s}:{s:Snapshot}) {
 function Empty({text}:{text:string}) {return <div className="empty-inline">{text}</div>}
 
 // Tanıtım sayfasındaki önizleme: gerçek sayfalar, örnek veriyle, giriş gerektirmez. Üst sayfa postMessage ile sayfa değiştirir.
+export function RealViews({ data }: { data: ObsBundle }) {
+  const s = useMemo(() => realSnapshot(data), [data])
+  return <SourceCtx.Provider value="obs"><div className="route-content"><Routes>
+    <Route path="/" element={<Dashboard s={s}/>} />
+    <Route path="/ders-programi" element={<Timetable s={s}/>} />
+    <Route path="/notlar" element={<Grades s={s}/>} />
+    <Route path="/transkript" element={<Transcript s={s}/>} />
+    <Route path="/devamsizlik" element={<AttendancePage s={s}/>} />
+    <Route path="/sinavlar" element={<Exams s={s}/>} />
+    <Route path="/profil" element={<Profile s={s}/>} />
+    <Route path="/ayarlar" element={<SettingsPage/>} />
+    <Route path="*" element={<Navigate to="/" replace/>} />
+  </Routes></div></SourceCtx.Provider>
+}
+
 export function PreviewApp() {
   const [snapshot,setSnapshot] = useState<Snapshot | null>(null)
   const navigate = useNavigate()
