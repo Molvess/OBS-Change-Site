@@ -17,10 +17,12 @@ describe('OBS HTML field mapping',()=>{
   expect(parseGrades(html).terms[0].courses[0]).toMatchObject({finalScore:'100',successScore:'98',letter:'AA - Başarılı'})
   const noScore=html.replace('<tr><td>100</td></tr>','')
   expect(parseGrades(noScore).terms[0].courses[0].finalScore).toBeNull()
+  const card='<h2>2025 - 2026 Güz</h2><table><tr><th id="rptGrup_ctl00_thDersKodu">Kod</th></tr><tr><td id="rptGrup_ctl00_rptDers_ctl00_tdDersKodu">BPR112.1</td><td id="rptGrup_ctl00_rptDers_ctl00_tdDersAdi">İşletim Sistemleri</td><td id="rptGrup_ctl00_rptDers_ctl00_tdYssn"><div id="rptGrup_ctl00_rptDers_ctl00_divFinalAdi">YSSN (%100,00)</div><div id="rptGrup_ctl00_rptDers_ctl00_divFinalNotu">75</div></td></tr></table>'
+  expect(parseGrades(card).terms[0].courses[0].finalScore).toBe('75')
  })
  it('keeps both year-internal activities in OBS order and ignores empty scores',()=>{
-  const activity=(name:string,score:string)=>`<table><tr><td>${name} (%0,00) (Tarih Girilmemiş)</td></tr><tr><td>${score}</td></tr></table>`
-  const html=`<h2>2026 - 2027 Güz</h2><table><tr><th id="rptGrup_ctl00_thDersKodu">Kod</th></tr><tr><td id="rptGrup_ctl00_rptDers_ctl00_tdDersKodu">BPR722.1</td><td id="rptGrup_ctl00_rptDers_ctl00_tdDersAdi">Dönem Projesi</td><td>${activity('VİZE','80')}${activity('ÖDEV','100')}</td><td id="rptGrup_ctl00_rptDers_ctl00_tdYid">84,00</td></tr><tr><td id="rptGrup_ctl00_rptDers_ctl01_tdDersKodu">ING001.1</td><td id="rptGrup_ctl00_rptDers_ctl01_tdDersAdi">İngilizce</td><td>${activity('Quiz','100')}${activity('Vize','')}</td></tr></table>`
+  const activity=(index:number,name:string,score:string)=>`<div class="card"><div id="rptGrup_ctl00_rptDers_ctl00_rptVize_ctl0${index}_divVizeAdi" class="card-header">${name} (%0,00)<br>(Tarih Girilmemiş)</div><div id="rptGrup_ctl00_rptDers_ctl00_rptVize_ctl0${index}_divVizeNotu" class="card-body">${score}</div></div>`
+  const html=`<h2>2026 - 2027 Güz</h2><table><tr><th id="rptGrup_ctl00_thDersKodu">Kod</th></tr><tr><td id="rptGrup_ctl00_rptDers_ctl00_tdDersKodu">BPR722.1</td><td id="rptGrup_ctl00_rptDers_ctl00_tdDersAdi">Dönem Projesi</td><td><div class="card-group">${activity(0,'VİZE','80')}${activity(1,'ÖDEV','100')}</div></td><td id="rptGrup_ctl00_rptDers_ctl00_tdYid">84,00</td></tr><tr><td id="rptGrup_ctl00_rptDers_ctl01_tdDersKodu">ING001.1</td><td id="rptGrup_ctl00_rptDers_ctl01_tdDersAdi">İngilizce</td><td><div id="rptGrup_ctl00_rptDers_ctl01_rptVize_ctl00_divVizeAdi">Quiz (%0,00)</div><div id="rptGrup_ctl00_rptDers_ctl01_rptVize_ctl00_divVizeNotu">100</div><div id="rptGrup_ctl00_rptDers_ctl01_rptVize_ctl01_divVizeAdi">Vize (%0,00)</div><div id="rptGrup_ctl00_rptDers_ctl01_rptVize_ctl01_divVizeNotu"></div></td></tr></table>`
   const courses=parseGrades(html).terms[0].courses
   expect(courses[0].activities).toEqual([{label:'VİZE',score:'80'},{label:'ÖDEV',score:'100'}])
   expect(courses[1].activities).toEqual([{label:'Quiz',score:'100'},{label:'Vize',score:null}])
