@@ -3,6 +3,11 @@ import type { ObsBundle } from './obs'
 import { realSnapshot } from './realSnapshot'
 
 describe('live OBS view mapping', () => {
+  it('shows AB without inventing grade points and keeps named activities', () => {
+    const data: ObsBundle = { grades: { capturedAt: '2026-12-13T00:00:00Z', terms: [{ label: '2026 - 2027 Güz', courses: [{code:'TEST102.1',name:'Örnek Ders',instructor:'',inTermScore:'84',activities:[{label:'VİZE',score:'80'},{label:'ÖDEV',score:'100'}],finalScore:null,successScore:null,letter:'AB - Devamsız'}] }] } }
+    const result=realSnapshot(data)
+    expect(result.grades[0]).toMatchObject({letter:'AB',points:null,midterm:80,activities:[{label:'VİZE',score:80},{label:'ÖDEV',score:100}]})
+  })
   it('merges the transcript and grade record despite term spacing and group suffixes', () => {
     const data: ObsBundle = {
       transcript: {

@@ -288,6 +288,9 @@ html[data-motion='reduce']
 /* seçili yazı vurgusu, görünen yazıyla aynı genişlikte olsun */
 .lp-sh-fld[data-fx=chr] input{font-size:17px}
 .lp-sh-fld[data-fx=dot] input::selection{background:transparent}
+/* Mobile keyboards move the native caret (including iOS space-bar trackpad mode).
+   Show the real text and caret on touch devices instead of the animated mirror. */
+@media (pointer:coarse){.lp-sh-fld input{color:#fff;-webkit-text-fill-color:#fff;caret-color:#8fb0ff}.lp-sh-fld .lp-sh-mirror{display:none}.lp-sh-fld input::selection{background:rgba(77,131,255,.45)}}
 
 /* Üstte durma yok; yerine tıklama hissi: basınca içe çöker, bırakınca yaylanarak döner */
 .lp-btn,.lp-isl-btn,.lp-sh-go,.lp-sh-alt{transition:transform .46s cubic-bezier(.3,1.7,.5,1),box-shadow .25s,background .2s,filter .2s,opacity .2s}

@@ -340,7 +340,7 @@ function Grades({s}:{s:Snapshot}) {
   })
   const col = useColumnSort(visible, {
     course: { value: g => courseFor(s,g.courseId)?.name, first: 'asc', hints: ['A → Z', 'Z → A'] },
-    midterm: { value: g => g.midterm, first: 'desc', hints: ['En yüksek vize', 'En düşük vize'] },
+    midterm: { value: g => g.midterm, first: 'desc', hints: ['En yüksek yıl içi', 'En düşük yıl içi'] },
     final: { value: g => g.final, first: 'desc', hints: ['En yüksek final', 'En düşük final'] },
     score: { value: g => g.score, first: 'desc', hints: ['En yüksek başarı', 'En düşük başarı'] },
     letter: { value: g => g.points, first: 'desc', hints: ['En iyi harf', 'En zayıf harf'] },
@@ -357,7 +357,7 @@ function Grades({s}:{s:Snapshot}) {
       <div className="gr-hero-info">
         <div className="gr-hero-label">Dönem ortalaman</div>
         <div className="gr-stats">
-          <div><strong>{midDone}<small> / {grades.length}</small></strong><span>vize açıklanan</span></div>
+          <div><strong>{midDone}<small> / {grades.length}</small></strong><span>yıl içi açıklanan</span></div>
           <div><strong>{finDone}<small> / {grades.length}</small></strong><span>final açıklanan</span></div>
           <div><strong>{earnedEcts}<small> / {totalEcts}</small></strong><span>kazanılan AKTS</span></div>
         </div>
@@ -373,13 +373,13 @@ function Grades({s}:{s:Snapshot}) {
       <label className="gr-order">Sırala <Dropdown value={order} onChange={e=>{setOrder(e.target.value as typeof order);col.reset()}} aria-label="Sıralama"><option value="name">Ders adı</option><option value="score">Başarı notu (yüksekten)</option><option value="date">Açıklanma tarihi</option></Dropdown></label>
     </div>
     <div className="gr-list">
-      <SortHead className="gr-head" toggle={col.toggle} arrow={col.arrow} cells={[null,['course','Ders'],['midterm','Vize'],['final','Final'],['score','Başarı'],['letter','Harf']]}/>
+      <SortHead className="gr-head" toggle={col.toggle} arrow={col.arrow} cells={[null,['course','Ders'],['midterm','Yıl içi'],['final','Final'],['score','Başarı'],['letter','Harf']]}/>
       {col.sorted.map((g,i)=>{const c=courseFor(s,g.courseId)
         const part=(v:number|null|undefined,label:string)=>v==null?<div className="gr-part wait" aria-label={`${label} bilgisi yok`}><small className="gr-lbl">{label}</small><span>{!isDemo&&label==='Final'?'OBS’de yok':'Bekleniyor'}</span></div>:<div className={`gr-part ${v<50?'bad':''}`} style={{'--lc':valueColor(v)} as CSSProperties}><small className="gr-lbl">{label}</small><b>{v}</b><div className="gr-track"><i style={{width:shown?`${v}%`:'0%'}}/></div></div>
         return <div className="gr-row" key={g.courseId} data-letter={g.letter ?? ''} style={{'--i':i} as CSSProperties}>
           <span className={`course-icon ${c?.color}`}>{abbr(c?.name)}</span>
           <div className="gr-course"><strong>{c?.name}</strong><span>{c?.code} · {c?.credits} kredi · {c?.ects} AKTS</span></div>
-          {part(g.midterm,'Vize')}
+          <div className="gr-activities">{g.activities?.length ? g.activities.map((activity,index)=><div className="gr-activity" key={`${activity.label}-${index}`}>{part(activity.score,activity.label)}</div>) : part(g.midterm,'Vize')}</div>
           {part(g.final,'Final')}
           <div className={`gr-total ${g.score!==null&&g.score<50?'bad':''}`}>{g.score!==null?g.score:'—'}</div>
           <div className="gr-letter">{g.letter?<span className="gr-badge">{g.letter}</span>:<span className="gr-none">—</span>}</div>

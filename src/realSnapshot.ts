@@ -5,7 +5,7 @@ import type { Snapshot } from './domain'
 export type RealSnapshot = Snapshot & { officialGpa: number | null; termGpas: Record<string, number | null>; officialEarned: number | null; attendanceUnknown: boolean }
 const canonicalPeriod = (label: string) => label.replace(/\s*[-–]\s*/g, ' - ').replace(/\s+/g, ' ').trim()
 const canonicalCode = (code: string) => code.replace(/\.\d+$/, '').trim().toLocaleUpperCase('tr-TR')
-const cleanLetter = (value: string | null) => value?.match(/^(AA|BA|BB|CB|CC|DC|DD|FD|FF)\b/i)?.[1].toUpperCase() ?? null
+const cleanLetter = (value: string | null) => value?.match(/^(AA|AB|BA|BB|CB|CC|DC|DD|FD|FF)\b/i)?.[1].toUpperCase() ?? null
 const number = (value: string | null | undefined) => value && /^\d+(?:[,.]\d+)?$/.test(value) ? Number(value.replace(',', '.')) : null
 
 export function realSnapshot(data: ObsBundle): RealSnapshot {
@@ -44,25 +44,28 @@ export function realSnapshot(data: ObsBundle): RealSnapshot {
   const grades: Snapshot['grades'] = []
   data.transcript?.terms.forEach(term => term.courses.forEach(course => grades.push({
     courseId: canonicalCode(course.code), periodId: periodKey(term.label, term.track), score: course.score,
-    letter: cleanLetter(course.letter), points: cleanLetter(course.letter) ? point[cleanLetter(course.letter)!] : null,
+    letter: cleanLetter(course.letter), points: cleanLetter(course.letter) ? point[cleanLetter(course.letter)!] ?? null : null,
     publishedAt: null, midterm: null, final: null,
   })))
   data.grades?.terms.forEach(term => term.courses.forEach(course => {
     const id = periodKey(term.label, term.track)
     const code = canonicalCode(course.code)
     const existing = grades.find(g => g.courseId === code && g.periodId === id)
-    const inTerm = number(course.inTermScore)
+    const activities=course.activities?.map(a=>({label:a.label,score:number(a.score)})) ?? []
+    const vize=activities.find(a=>/ara\s*sınav|vize/.test(a.label.toLocaleLowerCase('tr-TR')))
+    const inTerm = vize ? vize.score : number(course.inTermScore)
     const final = number(course.finalScore)
     const score = number(course.successScore)
     const letter = cleanLetter(course.letter)
     if (existing) {
       existing.midterm = inTerm
+      existing.activities = activities
       existing.final = final
       if (score !== null) existing.score = score
-      if (letter) { existing.letter = letter; existing.points = point[letter] }
+      if (letter) { existing.letter = letter; existing.points = point[letter] ?? null }
     } else grades.push({ courseId: code, periodId: id, score,
-      letter, points: letter ? point[letter] : null,
-      publishedAt: null, midterm: inTerm, final })
+      letter, points: letter ? point[letter] ?? null : null,
+      publishedAt: null, midterm: inTerm, activities, final })
   }))
 
   const meetings: Snapshot['meetings'] = data.schedule?.meetings.map((m, i) => ({

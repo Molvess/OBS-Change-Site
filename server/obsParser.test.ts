@@ -18,11 +18,23 @@ describe('OBS HTML field mapping',()=>{
   const noScore=html.replace('<tr><td>100</td></tr>','')
   expect(parseGrades(noScore).terms[0].courses[0].finalScore).toBeNull()
  })
+ it('keeps both year-internal activities in OBS order and ignores empty scores',()=>{
+  const activity=(name:string,score:string)=>`<table><tr><td>${name} (%0,00) (Tarih Girilmemiş)</td></tr><tr><td>${score}</td></tr></table>`
+  const html=`<h2>2026 - 2027 Güz</h2><table><tr><th id="rptGrup_ctl00_thDersKodu">Kod</th></tr><tr><td id="rptGrup_ctl00_rptDers_ctl00_tdDersKodu">BPR722.1</td><td id="rptGrup_ctl00_rptDers_ctl00_tdDersAdi">Dönem Projesi</td><td>${activity('VİZE','80')}${activity('ÖDEV','100')}</td><td id="rptGrup_ctl00_rptDers_ctl00_tdYid">84,00</td></tr><tr><td id="rptGrup_ctl00_rptDers_ctl01_tdDersKodu">ING001.1</td><td id="rptGrup_ctl00_rptDers_ctl01_tdDersAdi">İngilizce</td><td>${activity('Quiz','100')}${activity('Vize','')}</td></tr></table>`
+  const courses=parseGrades(html).terms[0].courses
+  expect(courses[0].activities).toEqual([{label:'VİZE',score:'80'},{label:'ÖDEV',score:'100'}])
+  expect(courses[1].activities).toEqual([{label:'Quiz',score:'100'},{label:'Vize',score:null}])
+ })
  it('reads transcript credits, score and letter from different columns',()=>{
   const cells=['Zorunlu','2025 - 2026','Güz','TEST101','Örnek Ders','3,00 | 5,00','','','','4','20,00','91','AA','']
   const parsed=parseTranscript(`<table><tr><th id="rptTranskript_ctl00_thDersKoduHeader">Kod</th></tr><tr>${cells.map(x=>`<td>${x}</td>`).join('')}</tr></table>`)
   expect(parsed.terms[0].courses[0]).toMatchObject({credits:3,ects:5,score:91,letter:'AA'})
   expect(parsed.overallGpa).toBeNull()
+ })
+ it('retains AB and other rows with omitted trailing transcript cells',()=>{
+  const base=['Zorunlu','2026 - 2027','Güz','TEST102','Eksik Alanlı Ders','2,00 | 3,00','','','','','','','AB']
+  const html=`<table><tr><th id="rptTranskript_ctl00_thDersKoduHeader">Kod</th></tr><tr>${base.map(x=>`<td>${x}</td>`).join('')}</tr></table>`
+  expect(parseTranscript(html).terms[0].courses[0]).toMatchObject({code:'TEST102',name:'Eksik Alanlı Ders',letter:'AB',note:''})
  })
  it('keeps explicitly labelled double-major program rows separate',()=>{
   const transcriptRow=(code:string)=>['Zorunlu','2025 - 2026','Güz',code,'Örnek Ders','3,00 | 5,00','','','','4','20,00','91','AA',''].map(value=>`<td>${value}</td>`).join('')

@@ -66,11 +66,15 @@ export function parseTranscript(html:string): NonNullable<ObsBundle['transcript'
   const tables=tableFor($,'_thDersKoduHeader')
   if(!tables.length)throw new ObsError('unexpected_page')
   const terms=tables.map(table=>{
-    const rows=$(table).find('tr').filter((_,row)=>$(row).children('td').length>=14).toArray()
+    // Some OBS result rows (including AB and ungraded courses) omit trailing cells.
+    const rows=$(table).find('tr').filter((_,row)=>{
+      const cells=$(row).children('td')
+      return cells.length>=5 && /^[A-ZÇĞİÖŞÜ]+\d+/i.test(clean(cells.eq(3).text())) && !!clean(cells.eq(4).text())
+    }).toArray()
     const first=$(rows[0]).children('td')
     const courses=rows.map(row=>{
       const c=$(row).children('td').toArray().map(n=>clean($(n).text()))
-      const [credits,ects]=c[5].split('|').map(trNumber)
+      const [credits,ects]=(c[5]||'').split('|').map(trNumber)
       return {code:c[3],name:c[4],credits:credits??null,ects:ects??null,score:trNumber(c[11]),letter:c[12]||null,category:c[0],note:c[13]||''}
     }).filter(c=>c.code&&c.name)
     const prefix=$(table).find('[id$="_thDersKoduHeader"]').attr('id')?.replace('_thDersKoduHeader','')
@@ -95,10 +99,25 @@ export function parseGrades(html:string):NonNullable<ObsBundle['grades']> {
   const terms=tables.map(table=>{
     const courses=$(table).find('tr').toArray().map(row=>{
       const get=(suffix:string)=>clean($(row).find(`[id$="_${suffix}"]`).text())
+      const activities=$(row).children('td').toArray().flatMap(cell=>$(cell).find('table').toArray())
+        .filter(n=>!$(n).find('table').length)
+        .flatMap(n=>{
+          const lines=$(n).find('tr').toArray()
+          if(lines.length<2)return []
+          const heads=$(lines[0]).children('td,th').toArray()
+          const scores=$(lines[1]).children('td,th').toArray()
+          return heads.flatMap((head,i)=>{
+            const raw=clean($(head).text())
+            if(!raw||/\bYSSN\b/i.test(raw))return []
+            const label=raw.replace(/\s*\(%\s*\d+(?:[,.]\d+)?\)\s*/g,' ').replace(/\s*\(Tarih Girilmemiş\)/gi,'').trim()
+            const score=clean($(scores[i]).text())
+            return label ? [{label,score:trNumber(score)===null?null:score}] : []
+          })
+        })
       const yssnCell=$(row).children('td').toArray().find(cell=>/\bYSSN\b/i.test($(cell).text()))
       const yssnText=yssnCell?clean($(yssnCell).text()):''
       const yssnValue=yssnText.match(/\bYSSN\b[^)]*\)\s*(-?\d+(?:[,.]\d+)?)(?![\d.,])/i)?.[1]
-      return {code:get('tdDersKodu'),name:get('tdDersAdi'),instructor:get('tdOgretimUyesi'),inTermScore:get('tdYid')||null,finalScore:get('tdFn')||get('tdFinal')||yssnValue||null,successScore:get('tdBn')||null,letter:get('tdHbn')||null}
+      return {code:get('tdDersKodu'),name:get('tdDersAdi'),instructor:get('tdOgretimUyesi'),inTermScore:get('tdYid')||null,activities,finalScore:get('tdFn')||get('tdFinal')||yssnValue||null,successScore:get('tdBn')||null,letter:get('tdHbn')||null}
     }).filter(c=>c.code&&c.name)
     return {label:termBefore($,table),track:trackBefore($,table),courses}
   }).filter(t=>t.courses.length)

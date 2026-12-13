@@ -227,6 +227,13 @@ html:has(.gr-page)::-webkit-scrollbar,html:has(.gr-page) body::-webkit-scrollbar
 @media(max-width:760px){.gr-hero{flex-direction:column;align-items:flex-start;padding:22px;gap:22px}.gr-stats{gap:22px}.gr-row{grid-template-columns:40px minmax(0,1fr) auto;gap:12px}.gr-score{grid-column:2/-1;grid-row:2}.gr-date{display:none}.gr-letter{grid-column:3;grid-row:1}}
 
 /* ===== Notlarım: vize / final sütunları ===== */
+.gr-activities{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;min-width:0}
+.gr-activities>.gr-part:only-child,.gr-activity:only-child{grid-column:1/-1}
+.gr-activity{min-width:0}
+.gr-activities .gr-lbl{display:block;font:600 10px/1.25 'Radio Canada Big',sans-serif;color:var(--muted);white-space:normal;min-height:2.5em}
+.gr-activities .gr-part{height:100%;align-content:end}
+.gr-activities .gr-part b{font-size:17px}
+.gr-activities .gr-part.wait span{padding:5px 7px;font-size:10px}
 .gr-head,.gr-row{grid-template-columns:42px minmax(170px,1.3fr) minmax(110px,1fr) minmax(110px,1fr) 64px 60px;gap:20px}
 .gr-head{display:grid;align-items:end;padding:6px 6px 10px;border-bottom:1px solid var(--border);font-size:11.5px;font-weight:800;letter-spacing:.4px;text-transform:uppercase;color:var(--muted)}
 .gr-head span:nth-child(5),.gr-head span:nth-child(6){text-align:center}
@@ -241,7 +248,7 @@ html:has(.gr-page)::-webkit-scrollbar,html:has(.gr-page) body::-webkit-scrollbar
 .gr-total.bad{color:#e5484d}
 .gr-row[data-letter='FD'] .gr-badge,.gr-row[data-letter='FF'] .gr-badge{background:#e5484d}
 .gr-lbl{display:none}
-@media(max-width:760px){.gr-head{display:none}.gr-row{grid-template-columns:40px minmax(0,1fr) auto;gap:12px}.gr-part{grid-row:2}.gr-course+.gr-part{grid-column:2}.gr-part+.gr-part{grid-column:3}.gr-lbl{display:block;font:600 11px 'Radio Canada Big',sans-serif;color:var(--muted);margin-bottom:3px}.gr-total{display:none}.gr-letter{grid-column:3;grid-row:1}}
+@media(max-width:760px){.gr-head{display:none}.gr-row{grid-template-columns:40px minmax(0,1fr) auto;gap:12px}.gr-part{grid-row:2}.gr-activities{grid-column:2;grid-row:2}.gr-activities+.gr-part{grid-column:3}.gr-lbl{display:block;font:600 11px 'Radio Canada Big',sans-serif;color:var(--muted);margin-bottom:3px}.gr-total{display:none}.gr-letter{grid-column:3;grid-row:1}}
 /* Transkript yeniden tasarım */
 .gr-hero{flex-wrap:wrap}.tr-page .gr-hero{gap:40px}
 .tr-trend{display:flex;align-items:flex-end;gap:16px;margin-left:auto;height:166px;max-width:100%;overflow-x:auto;overflow-y:hidden;padding:0 4px 6px}

@@ -117,12 +117,17 @@ export function LoginSheet({ islandRef, onObs, onDemo, demoBusy, onClose }: Prop
 
   const finalRect = useCallback(() => {
     const el = inner.current!
-    const width = Math.min(420, window.innerWidth - 16)
+    const viewport = window.visualViewport
+    const availableWidth = viewport?.width ?? window.innerWidth
+    const availableHeight = viewport?.height ?? window.innerHeight
+    const leftOffset = viewport?.offsetLeft ?? 0
+    const topOffset = viewport?.offsetTop ?? 0
+    const width = Math.min(420, availableWidth - 16)
     el.style.width = width + 'px'
     const natural = el.scrollHeight
-    const height = Math.min(natural, window.innerHeight - 24)
-    const top = Math.max(12, Math.round((window.innerHeight - height) / 2))
-    return { left: Math.round((window.innerWidth - width) / 2), top, width, height }
+    const height = Math.min(natural, availableHeight - 24)
+    const top = topOffset + Math.max(12, Math.round((availableHeight - height) / 2))
+    return { left: leftOffset + Math.round((availableWidth - width) / 2), top, width, height }
   }, [])
 
   // Açılış: çentiğin bulunduğu yerden son boyuta büyür
@@ -246,7 +251,9 @@ export function LoginSheet({ islandRef, onObs, onDemo, demoBusy, onClose }: Prop
       Object.assign(box.style, { left: to.left + 'px', top: to.top + 'px', width: to.width + 'px', height: to.height + 'px' })
     }
     window.addEventListener('resize', on)
-    return () => window.removeEventListener('resize', on)
+    window.visualViewport?.addEventListener('resize', on)
+    window.visualViewport?.addEventListener('scroll', on)
+    return () => { window.removeEventListener('resize', on); window.visualViewport?.removeEventListener('resize', on); window.visualViewport?.removeEventListener('scroll', on) }
   }, [finalRect])
 
   const submit = async (event: FormEvent<HTMLFormElement>) => {
