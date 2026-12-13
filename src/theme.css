@@ -253,7 +253,7 @@ html:has(.gr-page)::-webkit-scrollbar,html:has(.gr-page) body::-webkit-scrollbar
 /* Transkript yeniden tasarım */
 .gr-hero{flex-wrap:wrap}.tr-page .gr-hero{gap:40px}
 .tr-trend{display:flex;align-items:flex-end;gap:16px;margin-left:auto;height:166px;max-width:100%;overflow-x:auto;overflow-y:hidden;padding:0 4px 6px}
-.tr-bar{all:unset;cursor:pointer;display:grid;grid-template-rows:auto 1fr auto;justify-items:center;gap:6px;flex:0 0 82px;width:82px;height:100%;border-radius:10px;padding:2px 0}
+.tr-bar{all:unset;cursor:pointer;display:grid;grid-template-rows:16px minmax(0,1fr) 30px;justify-items:center;gap:6px;flex:0 0 82px;width:82px;height:100%;box-sizing:border-box;border-radius:10px;padding:2px 0}
 .tr-bar:focus-visible{outline:2px solid var(--heading);outline-offset:2px}
 .tr-bar b{font:800 13px/1 Mulish,sans-serif;color:var(--heading);font-variant-numeric:tabular-nums}
 .tr-bar em{font:600 11px/1.25 'Radio Canada Big',sans-serif;font-style:normal;color:var(--muted);text-align:center;max-width:82px;white-space:normal}
