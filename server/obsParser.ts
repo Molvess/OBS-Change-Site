@@ -1,4 +1,5 @@
-import { load, type CheerioAPI } from 'cheerio'
+import { load } from 'cheerio/slim'
+import type { CheerioAPI } from 'cheerio'
 import type { AnyNode } from 'domhandler'
 import { bundleSchema, type ObsBundle } from '../src/obs'
 import { ObsError } from './obsClient'
@@ -42,19 +43,29 @@ function profile($:CheerioAPI) {
   })
   return values
 }
-function termBefore($:CheerioAPI,node:AnyNode) {
-  // Read preceding text in document order; never infer a term from a different table's rows.
-  const prefix=$.html().split($.html(node))[0]
-  const text=load(prefix).text()
-  return [...text.matchAll(/20\d{2}\s*[-–]\s*20\d{2}\s+(?:Güz|Bahar|Yaz)/gi)].at(-1)?.[0] || ''
-}
-function trackBefore($:CheerioAPI,node:AnyNode) {
-  const explicit=$(node).attr('data-program') || $(node).attr('data-track') || $(node).closest('[data-program],[data-track]').attr('data-program') || $(node).closest('[data-program],[data-track]').attr('data-track')
-  if(explicit)return clean(explicit)
-  const prefix=$.html().split($.html(node))[0]
-  const headings=load(prefix)('h1,h2,h3,h4,h5').toArray().map(item=>clean(load(item).text()))
-  const labelled=headings.filter(value=>/^(?:Program|ÇAP|YAP|Çift Anadal|Yan Dal|Yandal)\s*:/i.test(value)).at(-1)
-  return labelled?.replace(/^(?:Program|ÇAP|YAP|Çift Anadal|Yan Dal|Yandal)\s*:\s*/i,'').trim() || undefined
+// Index headings once, without serializing and reparsing the page for each term.
+function tableContext($:CheerioAPI,tables:AnyNode[]){
+  const wanted=new Set(tables)
+  const context=new Map<AnyNode,{label:string,track?:string}>()
+  let label='',track:string|undefined
+  const chunks:string[]=[]
+  function visit(node:AnyNode){
+    if(node.type==='text')chunks.push(node.data)
+    if(node.type==='tag' && /^h[1-5]$/.test(node.name)){
+      const match=clean($(node).text()).match(/^(?:Program|ÇAP|YAP|Çift Anadal|Yan Dal|Yandal)\s*:\s*(.+)$/i)
+      if(match)track=match[1]
+    }
+    if(wanted.has(node)){
+      for(const match of chunks.join('').matchAll(/20\d{2}\s*[-–]\s*20\d{2}\s+(?:Güz|Bahar|Yaz)/gi))label=match[0]
+      chunks.length=0
+      const owner=$(node).closest('[data-program],[data-track]')
+      context.set(node,{label,track:clean(owner.attr('data-program')||owner.attr('data-track'))||track})
+      return
+    }
+    if('children' in node)node.children.forEach(visit)
+  }
+  visit($.root()[0])
+  return context
 }
 function period($:CheerioAPI) {return clean(`${$('#ccYilDonem__cmbYil_Input').val()||''} ${$('#ccYilDonem__cmbDonem_Input').val()||''}`)}
 const time=()=>new Date().toISOString()
@@ -64,6 +75,7 @@ function tableFor($:CheerioAPI,suffix:string) {
 export function parseTranscript(html:string): NonNullable<ObsBundle['transcript']> {
   const $=prepare(html)
   const tables=tableFor($,'_thDersKoduHeader')
+  const context=tableContext($,tables)
   if(!tables.length)throw new ObsError('unexpected_page')
   const terms=tables.map(table=>{
     // Some OBS result rows (including AB and ungraded courses) omit trailing cells.
@@ -81,7 +93,7 @@ export function parseTranscript(html:string): NonNullable<ObsBundle['transcript'
     const summary=$(`[id^="${prefix}_rptTranskriptOrtalama"][id$="_tdYariyil"]`).closest('table')
     const semester=summary.find('tr').filter((_,r)=>clean($(r).children('td').first().text())==='Yarıyıl').first().children('td')
     const cumulative=summary.find('tr').filter((_,r)=>clean($(r).children('td').first().text())==='Birikimli').first().children('td')
-    return {label:clean(`${first.eq(1).text()} ${first.eq(2).text()}`),track:trackBefore($,table),courses,yano:trNumber(semester.eq(5).text()),gano:trNumber(cumulative.eq(6).text()),completedEcts:trNumber(cumulative.eq(2).text().split('|')[1])}
+    return {label:clean(`${first.eq(1).text()} ${first.eq(2).text()}`),track:context.get(table)?.track,courses,yano:trNumber(semester.eq(5).text()),gano:trNumber(cumulative.eq(6).text()),completedEcts:trNumber(cumulative.eq(2).text().split('|')[1])}
   }).filter(t=>t.courses.length)
   if(!terms.length)throw new ObsError('unexpected_page')
   let overallGpa:number|null=null
@@ -95,6 +107,7 @@ export function parseTranscript(html:string): NonNullable<ObsBundle['transcript'
 export function parseGrades(html:string):NonNullable<ObsBundle['grades']> {
   const $=prepare(html)
   const tables=tableFor($,'_thDersKodu')
+  const context=tableContext($,tables)
   if(!tables.length)throw new ObsError('unexpected_page')
   const terms=tables.map(table=>{
     const courses=$(table).find('tr').toArray().map(row=>{
@@ -114,7 +127,7 @@ export function parseGrades(html:string):NonNullable<ObsBundle['grades']> {
       const yssnValue=yssnText.match(/\bYSSN\b[^)]*\)\s*(-?\d+(?:[,.]\d+)?)(?![\d.,])/i)?.[1]
       return {code:get('tdDersKodu'),name:get('tdDersAdi'),instructor:get('tdOgretimUyesi'),inTermScore:get('tdYid')||null,activities,finalScore:get('tdFn')||get('tdFinal')||yssnValue||null,successScore:get('tdBn')||null,letter:get('tdHbn')||null}
     }).filter(c=>c.code&&c.name)
-    return {label:termBefore($,table),track:trackBefore($,table),courses}
+    return {...context.get(table)!,courses}
   }).filter(t=>t.courses.length)
   if(!terms.length)throw new ObsError('unexpected_page')
   return {capturedAt:time(),terms}

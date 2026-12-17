@@ -1,5 +1,5 @@
 import { CookieJar } from 'tough-cookie'
-import { load } from 'cheerio'
+import { load } from 'cheerio/slim'
 
 export const OBS = 'https://obs.bozok.edu.tr'
 export const LOGIN = `${OBS}/login.aspx?lang=tr-TR`
@@ -96,7 +96,7 @@ export class ObsClient {
   async academicPage(path: string) {
     this.phase='academic_read'
     const page=await this.page(path)
-    if (new URL(page.url).pathname.toLowerCase().includes('login.aspx') || load(page.html)('input[name="txtPassword"]').length) throw new ObsError('session_expired')
+    if (new URL(page.url).pathname.toLowerCase().includes('login.aspx') || (page.html.includes('txtPassword') && load(page.html)('input[name="txtPassword"]').length)) throw new ObsError('session_expired')
     return page.html
   }
   async listedAttendance(path: string) {
@@ -122,7 +122,7 @@ export class ObsClient {
     fields.set(name,button.attr('value')||'Listele')
     this.phase='attendance_list'
     const result=await this.page(action.href,fields)
-    if(new URL(result.url).pathname.toLowerCase().includes('login.aspx')||load(result.html)('input[name="txtPassword"]').length)throw new ObsError('session_expired')
+    if(new URL(result.url).pathname.toLowerCase().includes('login.aspx')||(result.html.includes('txtPassword')&&load(result.html)('input[name="txtPassword"]').length))throw new ObsError('session_expired')
     return result.html
   }
 }
