@@ -24,8 +24,8 @@ const obsSessionSchema=z.object({authenticated:z.boolean(),mode:z.literal('obs')
 export async function getObsSession(signal?:AbortSignal){return obsSessionSchema.parse(await request('/api/obs/session',{signal}))}
 export async function startObsSession(username:string,password:string){return obsSessionSchema.parse(await request('/api/obs/login',{method:'POST',headers:{'X-OBS-Prefetch':'1',Accept:'application/json','Content-Type':'application/json'},body:JSON.stringify({username,password})}))}
 export async function endObsSession(){return obsSessionSchema.parse(await request('/api/obs/session',{method:'DELETE'}))}
-const obsDataSchema=z.object({source:z.literal('obs'),data:bundleSchema,warnings:z.array(z.string()),fetchedAt:z.string()})
-export async function getObsData(signal?:AbortSignal){return obsDataSchema.parse(await request('/api/obs/data',{signal}))}
+const obsDataSchema=z.object({partial:z.boolean().optional(),source:z.literal('obs'),data:bundleSchema,warnings:z.array(z.string()),fetchedAt:z.string()})
+export async function getObsData(signal?:AbortSignal,overview=false){return obsDataSchema.parse(await request('/api/obs/data',{signal,headers:{Accept:'application/json',...(overview?{'X-OBS-Overview':'1'}:{})}}))}
 
 const obsConnectionSchema = z.object({
   status: z.enum(['reachable','unavailable','unexpected_page']), checkedAt: z.string(),

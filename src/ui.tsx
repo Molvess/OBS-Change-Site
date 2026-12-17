@@ -154,7 +154,7 @@ export default function App() {
 
 function Heading({eyebrow,title,description,action}:{eyebrow:string,title:string,description?:string,action?:ReactNode}) {return <div className="page-heading"><div>{eyebrow&&<div className="eyebrow">{eyebrow}</div>}<h1>{title}</h1>{description&&<p>{description}</p>}</div>{action&&<div className="heading-action">{action}</div>}</div>}
 
-function Dashboard({s}:{s:Snapshot}) {
+function Dashboard({s,partial=false}:{s:Snapshot,partial?:boolean}) {
   const activeGrades=s.grades.filter(g=>g.periodId===s.activePeriodId)
   const currentGpa=shownGpa(s)
   const dIntro=useRichIntro('dash')
@@ -179,8 +179,8 @@ function Dashboard({s}:{s:Snapshot}) {
             <ArrowRight size={20} className="dash-next-arrow"/>
           </NavLink>
           <div className="dash-stats">
-            <NavLink to="/transkript" className="dash-stat"><span>Genel not ortalaman</span><strong>{fmtGpa}<small> / 4,00</small></strong></NavLink>
-            <NavLink to="/devamsizlik" className="dash-stat"><span>Devamsızlıkta dikkat</span><strong>{risky.length}<small> ders</small></strong></NavLink>
+            <NavLink to="/transkript" className="dash-stat"><span>Genel not ortalaman</span>{partial?<small>Yükleniyor…</small>:<strong>{fmtGpa}<small> / 4,00</small></strong>}</NavLink>
+            <NavLink to="/devamsizlik" className="dash-stat"><span>Devamsızlıkta dikkat</span>{partial?<small>Yükleniyor…</small>:<strong>{risky.length}<small> ders</small></strong>}</NavLink>
           </div>
         </div>
         <div className="dash-cols">
@@ -192,7 +192,7 @@ function Dashboard({s}:{s:Snapshot}) {
           </section>
         </div>
         <section className="dash-sec"><div className="dash-sec-head"><h2>Son not güncellemeleri</h2><NavLink to="/notlar" className="text-link">Tüm notlar <ArrowRight size={14}/></NavLink></div>
-          {recent.length ? recent.map(g=><div className="dash-row" key={g.courseId}><span className={`course-icon ${courseFor(s,g.courseId)?.color}`}>{abbr(courseFor(s,g.courseId)?.name)}</span><div className="dash-info"><strong>{courseFor(s,g.courseId)?.name}</strong><span>{g.publishedAt?fmtDate(g.publishedAt):'OBS not kaydı'}</span></div><span className="gr-badge" data-letter={g.letter ?? ''}>{g.letter||'—'}</span></div>) : <Empty text="Henüz yayımlanmış not yok."/>}
+          {partial?<Empty text="Notlar yükleniyor…"/>:recent.length ? recent.map(g=><div className="dash-row" key={g.courseId}><span className={`course-icon ${courseFor(s,g.courseId)?.color}`}>{abbr(courseFor(s,g.courseId)?.name)}</span><div className="dash-info"><strong>{courseFor(s,g.courseId)?.name}</strong><span>{g.publishedAt?fmtDate(g.publishedAt):'OBS not kaydı'}</span></div><span className="gr-badge" data-letter={g.letter ?? ''}>{g.letter||'—'}</span></div>) : <Empty text="Henüz yayımlanmış not yok."/>}
         </section>
       </div>
       <aside className="dash-side" aria-label="Duyurular"><div className="dash-sec-head"><h2>Duyurular</h2><DemoOnly><span className="muted-small">Demo içerik</span></DemoOnly></div>
@@ -538,10 +538,10 @@ function Profile({s}:{s:Snapshot}) {
 function Empty({text}:{text:string}) {return <div className="empty-inline">{text}</div>}
 
 // Tanıtım sayfasındaki önizleme: gerçek sayfalar, örnek veriyle, giriş gerektirmez. Üst sayfa postMessage ile sayfa değiştirir.
-export function RealViews({ data }: { data: ObsBundle }) {
+export function RealViews({ data,partial=false }: { data: ObsBundle,partial?:boolean }) {
   const s = useMemo(() => realSnapshot(data), [data])
   return <SourceCtx.Provider value="obs"><div className="route-content"><Routes>
-    <Route path="/" element={<Dashboard s={s}/>} />
+    <Route path="/" element={<Dashboard s={s} partial={partial}/>} />
     <Route path="/ders-programi" element={<Timetable s={s}/>} />
     <Route path="/notlar" element={<Grades s={s}/>} />
     <Route path="/transkript" element={<Transcript s={s}/>} />

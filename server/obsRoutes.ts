@@ -5,7 +5,7 @@ import { parseGrades,parseTranscript,parseSchedule,parseAttendance } from './obs
 import { bundleSchema, type ObsBundle } from '../src/obs'
 
 type Result={data:ObsBundle,warnings:string[],fetchedAt:string}
-type Session={client:ObsClient,created:number,expires:number,result?:Result,pending?:Promise<Result>,closed?:boolean}
+type Session={client:ObsClient,created:number,expires:number,result?:Result,pending?:Promise<Result>,overview?:Promise<Result|null>,closed?:boolean}
 const hash=(value:string)=>createHash('sha256').update(value).digest('hex')
 const name='modernobs_obs_session'
 const ttl=20*60_000, absolute=2*60*60_000
@@ -37,10 +37,12 @@ export function createObsRoutes(origin:string,secure:boolean,clientFactory=()=>n
     if(s.result && Date.now()-Date.parse(s.result.fetchedAt)<60_000)return s.result
     s.pending??=(async()=>{
       const data:ObsBundle={},warnings:string[]=[]
+      let publish!:(value:Result|null)=>void
+      s.overview=new Promise(resolve=>{publish=resolve})
       const readers=[
+        ['schedule','/Ogrenci/Ogr0205/Default.aspx?lang=tr-TR',parseSchedule],
         ['transcript','/Ogrenci/Ogr0721/Default.aspx?lang=tr-TR',parseTranscript],
         ['grades','/Ogrenci/Ogr0201/Default.aspx?lang=tr-TR',parseGrades],
-        ['schedule','/Ogrenci/Ogr0205/Default.aspx?lang=tr-TR',parseSchedule],
         ['attendance','/Ogrenci/Ogr0123/Default.aspx?lang=tr-TR',parseAttendance]
       ] as const
       // Keep at most two university requests in flight per student.
@@ -48,8 +50,14 @@ export function createObsRoutes(origin:string,secure:boolean,clientFactory=()=>n
       const worker=async()=>{
         while(next<readers.length && !s.closed){
           const [kind,path,parse]=readers[next++]
-          try {Object.assign(data,{[kind]:parse(await (kind==='attendance'?s.client.listedAttendance(path):s.client.academicPage(path)))})}
+          try {
+            const html=await (kind==='attendance'?s.client.listedAttendance(path):s.client.academicPage(path))
+            if(s.closed)return
+            Object.assign(data,{[kind]:parse(html)})
+            if(kind==='schedule')publish({data:bundleSchema.parse({schedule:data.schedule}),warnings:[],fetchedAt:new Date().toISOString()})
+          }
           catch(error){
+            if(kind==='schedule')publish(null)
             if(error instanceof ObsError&&error.code==='session_expired'){s.closed=true;throw error}
             warnings.push(kind)
           }
@@ -57,12 +65,12 @@ export function createObsRoutes(origin:string,secure:boolean,clientFactory=()=>n
       }
       await Promise.all([worker(),worker()])
       if(s.closed)throw new ObsError('session_expired')
-      const order:string[]=readers.map(([kind])=>kind)
+      const order=['transcript','grades','schedule','attendance']
       warnings.sort((a,b)=>order.indexOf(a)-order.indexOf(b))
       if(!Object.keys(data).length)throw new ObsError('unexpected_page')
       const result={data:bundleSchema.parse(data),warnings,fetchedAt:new Date().toISOString()}
       s.result=result;return result
-    })().finally(()=>{s.pending=undefined})
+    })().finally(()=>{s.pending=undefined;s.overview=undefined})
     return s.pending
   }
   async function handle(req:IncomingMessage,res:ServerResponse,path:string):Promise<boolean>{
@@ -103,7 +111,14 @@ export function createObsRoutes(origin:string,secure:boolean,clientFactory=()=>n
     if(path==='/api/obs/data'&&req.method==='GET'){
       const session=resolve(req)
       if(!session){json(res,401,{error:'session_expired'});return true}
-      try{const result=await read(session);session.expires=Math.min(Date.now()+ttl,session.created+absolute);json(res,200,{source:'obs',...result})}
+      try{
+        const full=read(session)
+        const early=req.headers['x-obs-overview']==='1' && session.overview
+        const result=early ? await Promise.race([full,early.then(value=>value??full)]) : await full
+        if(session.closed)throw new ObsError('session_expired')
+        session.expires=Math.min(Date.now()+ttl,session.created+absolute)
+        json(res,200,{source:'obs',...result,partial:result!==session.result})
+      }
       catch(error){const code=error instanceof ObsError?error.code:'obs_unavailable';if(code==='session_expired'){const token=tokenFor(req);if(token)remove(hash(token))}json(res,code==='session_expired'?401:502,{error:code})}
       return true
     }

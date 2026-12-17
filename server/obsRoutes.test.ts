@@ -6,14 +6,15 @@ import {ObsClient,ObsError}from './obsClient'
 const origin='http://127.0.0.1:5173'
 let server:Server|undefined
 afterEach(async()=>{vi.useRealTimers();if(server)await new Promise<void>(r=>server!.close(()=>r()));server=undefined})
-async function setup(fail=false, beforeRead?:()=>Promise<void>){
+async function setup(fail=false, beforeRead?:(path:string)=>Promise<string|void>){
  const clients:ObsClient[]=[]
  const handler=createObsRoutes(origin,false,()=>{
   const client=new ObsClient()
   client.login=vi.fn(async()=>{if(fail)throw new ObsError('login_failed');return {html:'',url:'https://obs.bozok.edu.tr/dashboard.aspx'}})
   client.clear=vi.fn(async()=>{})
   client.academicPage=vi.fn(async(path:string)=>{
-   await beforeRead?.()
+   const fixture=await beforeRead?.(path)
+   if(fixture)return fixture
    return path.includes('Ogr0123')?'<table id="grdDevamDurum_ctl00"><tr><td>Kayıt Bulunamadı</td></tr></table>':'<h1>Unsupported fixture</h1>'
   })
   client.listedAttendance=vi.fn(async()=>client.academicPage('/Ogrenci/Ogr0123/Default.aspx'))
@@ -26,6 +27,22 @@ async function setup(fail=false, beforeRead?:()=>Promise<void>){
 }
 const login=(base:string,site=origin)=>fetch(base+'/api/obs/login',{method:'POST',headers:{Origin:site,'Content-Type':'application/json'},body:JSON.stringify({username:'00000000000',password:'fictional-test-only'})})
 describe('OBS session HTTP boundary',()=>{
+ it('returns the schedule while the other pages are still blocked, without refetching',async()=>{
+  let release!:()=>void
+  const gate=new Promise<void>(resolve=>{release=resolve})
+  const {base,clients}=await setup(false,async path=>{
+   if(path.includes('Ogr0205'))return '<table><tr><th>Saat</th><th>Pazartesi</th><th>Salı</th></tr><tr><td>08:30 - 10:15</td><td>TEST101.1<br>Örnek Ders<br>online<br>Örnek Hoca</td></tr></table>'
+   await gate
+  })
+  const Cookie=(await login(base)).headers.get('set-cookie')!.split(';')[0]
+  try{
+   const first=await fetch(base+'/api/obs/data',{headers:{Cookie,'X-OBS-Overview':'1'},signal:AbortSignal.timeout(2000)})
+   expect(await first.json()).toMatchObject({partial:true,data:{schedule:{meetings:[{day:1}]}}})
+  }finally{release()}
+  const full=await fetch(base+'/api/obs/data',{headers:{Cookie}})
+  expect(await full.json()).toMatchObject({partial:false,data:{schedule:{},attendance:{courses:[]}}})
+  expect(clients[0].academicPage).toHaveBeenCalledTimes(4)
+ })
  it('overlaps two reads at login and shares the work with the panel',async()=>{
   let release!:()=>void
   const gate=new Promise<void>(resolve=>{release=resolve})
