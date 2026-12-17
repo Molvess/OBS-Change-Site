@@ -16,3 +16,10 @@
 @media (prefers-reduced-motion:reduce){.mo-spin svg,.mo-arc,.mo-spin span{animation:none}.mo-arc{stroke-dasharray:70 88}}
 html[data-motion='reduce'] .mo-spin svg,html[data-motion='reduce'] .mo-arc,html[data-motion='reduce'] .mo-spin span{animation:none}
 html[data-motion='reduce'] .mo-arc{stroke-dasharray:70 88}
+.obs-loading p{font-size:14px;color:var(--muted);margin:12px 0 20px}
+.obs-loading>div{display:grid;grid-template-columns:2fr 1fr;gap:16px}
+.obs-loading span{height:clamp(120px,20vh,190px);border-radius:20px;background:linear-gradient(100deg,var(--border) 30%,var(--subtle) 50%,var(--border) 70%) 100% 0/250% 100%;animation:obs-loading 1.8s ease-in-out infinite}
+@keyframes obs-loading{to{background-position:0 0}}
+@media(max-width:700px){.obs-loading>div{grid-template-columns:1fr}}
+@media(prefers-reduced-motion:reduce){.obs-loading span{animation:none}}
+html[data-motion='reduce'] .obs-loading span{animation:none}

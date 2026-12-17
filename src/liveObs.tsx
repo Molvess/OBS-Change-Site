@@ -4,7 +4,19 @@ import {Menu,ShieldCheck,LayoutDashboard,CalendarDays,BookOpen,GraduationCap,Clo
 import {ApiError,endObsSession,getObsData}from './api'
 import type {ObsBundle}from './obs'
 import {Sidebar}from './sidebar'
-import {Loader}from './loader'
+import './loader.css'
+
+function AcademicLoading(){
+ const [slow,setSlow]=useState(false)
+ useEffect(()=>{
+  const timer=setTimeout(()=>setSlow(true),5000)
+  return ()=>clearTimeout(timer)
+ },[])
+ return <section className="obs-loading" role="status" aria-live="polite">
+  <p>{slow?'OBS yanıtı bekleniyor. Sayfayı yenilemene gerek yok.':'Oturum açık. Derslerin ve notların yükleniyor…'}</p>
+  <div aria-hidden="true"><span/><span/><span/><span/></div>
+ </section>
+}
 import { RealViews } from './ui'
 
 const messages:Record<string,string>={login_failed:'Numara, e-posta veya parola hatalı. Kontrol edip tekrar dene.',verification_required:'OBS ek doğrulama istiyor; bu giriş buradan tamamlanamıyor.',unexpected_page:'OBS beklenmedik bir yanıt verdi. Biraz sonra tekrar dene.',obs_unavailable:'OBS şu an yanıt vermiyor. Biraz sonra tekrar dene.',login_rate_limited:'Çok fazla deneme yapıldı. 10 dakika sonra tekrar dene.',bad_request:'Öğrenci e-postanı (…@ogr.bozok.edu.tr) ve parolanı kontrol et.',session_expired:'Oturumun sona erdi. Yeniden giriş yap.'}
@@ -22,5 +34,5 @@ export function LiveObs({onExit}:{onExit:()=>void,theme?:string,onTheme?:()=>voi
  const profile=data?.transcript?.profile||data?.schedule?.profile
  const initials=profile?.name.split(' ').filter(Boolean).map(x=>x[0]).slice(0,2).join('')||'Ö'
  const names:Record<string,string>={transcript:'Transkript',grades:'Notlar',schedule:'Ders programı',attendance:'Devamsızlık'}
- return <div className="app-shell"><Sidebar items={nav} menu={menu} setMenu={setMenu} profile={profile?{name:profile.name.split(' ')[0]||profile.name,initials}:undefined} onLogout={()=>void logout()} note={<div className="demo-note">OBS OTURUMU<p>Üniversiteden okunan gerçek kayıtlar.</p></div>}/>{menu&&<button className="scrim" aria-label="Menüyü kapat" onClick={()=>setMenu(false)}/>}<div className="main-wrap"><header className="topbar"><button className="icon-button menu-button" aria-label="Menüyü aç" aria-expanded={menu} onClick={()=>setMenu(true)}><Menu size={22}/></button><div className="topbar-path">Öğrenci paneli › <strong>{location.pathname==='/ayarlar'?'Ayarlar':location.pathname==='/profil'?'Profilim':nav.find(x=>x.to===location.pathname)?.label}</strong></div><div className="topbar-actions"><button className="select" disabled={busy} onClick={()=>void refresh()}>{busy?'Yükleniyor…':'Yenile'}</button><NavLink className="avatar" to="/profil">{initials}</NavLink></div></header><div className="data-source-banner"><ShieldCheck size={16}/><span>OBS bağlantısı · Veriler en fazla dakikada bir yenilenir.</span></div><main className="content">{error&&<div className="obs-login-error" role="alert">{error}<button className="demo-alternative" onClick={()=>void logout()}>Giriş ekranına dön</button></div>}{warnings.length>0&&<p className="obs-warning" role="status">Şu sayfalar alınamadı: {warnings.map(x=>names[x]||x).join(', ')}. Yeniden deneyebilirsin.</p>}{!data&&!error&&<Loader inline label="OBS’den veriler okunuyor"/>}{data&&<RealViews data={data}/>}</main></div><nav className="mobile-bottom-nav" aria-label="Hızlı gezinme">{nav.slice(0,3).map(item=><NavLink key={item.to} to={item.to} end={item.to==='/'}><item.icon size={20}/><span>{item.label}</span></NavLink>)}<button onClick={()=>setMenu(true)}><Menu size={20}/><span>Diğer</span></button></nav></div>
+ return <div className="app-shell"><Sidebar items={nav} menu={menu} setMenu={setMenu} profile={profile?{name:profile.name.split(' ')[0]||profile.name,initials}:undefined} onLogout={()=>void logout()} note={<div className="demo-note">OBS OTURUMU<p>Üniversiteden okunan gerçek kayıtlar.</p></div>}/>{menu&&<button className="scrim" aria-label="Menüyü kapat" onClick={()=>setMenu(false)}/>}<div className="main-wrap"><header className="topbar"><button className="icon-button menu-button" aria-label="Menüyü aç" aria-expanded={menu} onClick={()=>setMenu(true)}><Menu size={22}/></button><div className="topbar-path">Öğrenci paneli › <strong>{location.pathname==='/ayarlar'?'Ayarlar':location.pathname==='/profil'?'Profilim':nav.find(x=>x.to===location.pathname)?.label}</strong></div><div className="topbar-actions"><button className="select" disabled={busy} onClick={()=>void refresh()}>{busy?'Yükleniyor…':'Yenile'}</button><NavLink className="avatar" to="/profil">{initials}</NavLink></div></header><div className="data-source-banner"><ShieldCheck size={16}/><span>OBS bağlantısı · Veriler en fazla dakikada bir yenilenir.</span></div><main className="content">{error&&<div className="obs-login-error" role="alert">{error}<button className="demo-alternative" onClick={()=>void logout()}>Giriş ekranına dön</button></div>}{warnings.length>0&&<p className="obs-warning" role="status">Şu sayfalar alınamadı: {warnings.map(x=>names[x]||x).join(', ')}. Yeniden deneyebilirsin.</p>}{!data&&!error&&<AcademicLoading/>}{data&&<RealViews data={data}/>}</main></div><nav className="mobile-bottom-nav" aria-label="Hızlı gezinme">{nav.slice(0,3).map(item=><NavLink key={item.to} to={item.to} end={item.to==='/'}><item.icon size={20}/><span>{item.label}</span></NavLink>)}<button onClick={()=>setMenu(true)}><Menu size={20}/><span>Diğer</span></button></nav></div>
 }

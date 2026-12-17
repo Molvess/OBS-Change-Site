@@ -286,7 +286,7 @@ export function LoginSheet({ islandRef, onObs, onDemo, demoBusy, onClose }: Prop
             <Fx id="lp-pass" label="Merkezi hesap parolası" delay={4} secret reveal={showPassword} onTyped={clearInvalid} name="password" type={showPassword ? 'text' : 'password'} autoComplete="current-password" required maxLength={256} disabled={busy}
               extra={<button type="button" className="lp-sh-eye" onClick={() => setShowPassword(v => !v)} aria-label={showPassword ? 'Parolayı gizle' : 'Parolayı göster'}>{showPassword ? <EyeOff size={18}/> : <Eye size={18}/>}</button>}/>
             {error && <p className="lp-sh-error" role="alert">{error}</p>}
-            <button type="submit" className="lp-sh-go lp-sh-i" style={{ '--i': 5 } as React.CSSProperties} disabled={busy || demoBusy} data-busy={busy || undefined}>{busy ? 'OBS’ye bağlanılıyor…' : <>OBS hesabımla bağlan <ArrowRight size={17}/></>}</button>
+            <button type="submit" className="lp-sh-go lp-sh-i" style={{ '--i': 5 } as React.CSSProperties} disabled={busy || demoBusy} data-busy={busy || undefined}>{busy ? 'OBS hesabın doğrulanıyor…' : <>OBS hesabımla bağlan <ArrowRight size={17}/></>}</button>
           </form>
           <div className="lp-sh-or lp-sh-i" style={{ '--i': 6 } as React.CSSProperties}><span>ya da</span></div>
           <div className="lp-sh-pair lp-sh-i" style={{ '--i': 7, gridTemplateColumns: '1fr' } as React.CSSProperties}>

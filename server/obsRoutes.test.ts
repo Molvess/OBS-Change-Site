@@ -6,13 +6,16 @@ import {ObsClient,ObsError}from './obsClient'
 const origin='http://127.0.0.1:5173'
 let server:Server|undefined
 afterEach(async()=>{vi.useRealTimers();if(server)await new Promise<void>(r=>server!.close(()=>r()));server=undefined})
-async function setup(fail=false){
+async function setup(fail=false, beforeRead?:()=>Promise<void>){
  const clients:ObsClient[]=[]
  const handler=createObsRoutes(origin,false,()=>{
   const client=new ObsClient()
   client.login=vi.fn(async()=>{if(fail)throw new ObsError('login_failed');return {html:'',url:'https://obs.bozok.edu.tr/dashboard.aspx'}})
   client.clear=vi.fn(async()=>{})
-  client.academicPage=vi.fn(async(path:string)=>path.includes('Ogr0123')?'<table id="grdDevamDurum_ctl00"><tr><td>Kayıt Bulunamadı</td></tr></table>':'<h1>Unsupported fixture</h1>')
+  client.academicPage=vi.fn(async(path:string)=>{
+   await beforeRead?.()
+   return path.includes('Ogr0123')?'<table id="grdDevamDurum_ctl00"><tr><td>Kayıt Bulunamadı</td></tr></table>':'<h1>Unsupported fixture</h1>'
+  })
   client.listedAttendance=vi.fn(async()=>client.academicPage('/Ogrenci/Ogr0123/Default.aspx'))
   clients.push(client);return client
  })
@@ -23,6 +26,16 @@ async function setup(fail=false){
 }
 const login=(base:string,site=origin)=>fetch(base+'/api/obs/login',{method:'POST',headers:{Origin:site,'Content-Type':'application/json'},body:JSON.stringify({username:'00000000000',password:'fictional-test-only'})})
 describe('OBS session HTTP boundary',()=>{
+ it('overlaps two reads at login and shares the work with the panel',async()=>{
+  let release!:()=>void
+  const gate=new Promise<void>(resolve=>{release=resolve})
+  const {base,clients}=await setup(false,()=>gate)
+  const res=await fetch(base+'/api/obs/login',{method:'POST',headers:{Origin:origin,'Content-Type':'application/json','X-OBS-Prefetch':'1'},body:JSON.stringify({username:'00000000000',password:'fixture'})})
+  try{expect(clients[0].academicPage).toHaveBeenCalledTimes(2)}finally{release()}
+  const data=await fetch(base+'/api/obs/data',{headers:{Cookie:res.headers.get('set-cookie')!.split(';')[0]}})
+  expect(data.status).toBe(200)
+  expect(clients[0].academicPage).toHaveBeenCalledTimes(4)
+ })
  it('rejects forged origins and never starts an upstream login',async()=>{const {base,clients}=await setup();expect((await login(base,'https://unexpected.example')).status).toBe(403);expect(clients).toHaveLength(0)})
  it('keeps users separate, rotates cookies, caches data and revokes logout',async()=>{
   const {base,clients}=await setup()

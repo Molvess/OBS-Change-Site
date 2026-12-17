@@ -5,7 +5,7 @@ import { parseGrades,parseTranscript,parseSchedule,parseAttendance } from './obs
 import { bundleSchema, type ObsBundle } from '../src/obs'
 
 type Result={data:ObsBundle,warnings:string[],fetchedAt:string}
-type Session={client:ObsClient,created:number,expires:number,result?:Result,pending?:Promise<Result>}
+type Session={client:ObsClient,created:number,expires:number,result?:Result,pending?:Promise<Result>,closed?:boolean}
 const hash=(value:string)=>createHash('sha256').update(value).digest('hex')
 const name='modernobs_obs_session'
 const ttl=20*60_000, absolute=2*60*60_000
@@ -28,7 +28,7 @@ export function createObsRoutes(origin:string,secure:boolean,clientFactory=()=>n
   let inFlight=0
   const flags=`Path=/api; HttpOnly; SameSite=Strict${secure?'; Secure':''}`
   const tokenFor=(req:IncomingMessage)=>req.headers.cookie?.split(';').map(x=>x.trim()).find(x=>x.startsWith(name+'='))?.slice(name.length+1)
-  const remove=(key:string)=>{const s=sessions.get(key);sessions.delete(key);if(s)void s.client.clear()}
+  const remove=(key:string)=>{const s=sessions.get(key);sessions.delete(key);if(s){s.closed=true;void s.client.clear()}}
   const prune=()=>{const now=Date.now();for(const [key,s]of sessions)if(s.expires<=now||s.created+absolute<=now)remove(key);for(const [key,a]of attempts)if(a.expires<=now)attempts.delete(key)}
   const timer=setInterval(prune,60_000);timer.unref()
   const dispose=()=>{clearInterval(timer);for(const key of sessions.keys())remove(key);attempts.clear()}
@@ -43,10 +43,22 @@ export function createObsRoutes(origin:string,secure:boolean,clientFactory=()=>n
         ['schedule','/Ogrenci/Ogr0205/Default.aspx?lang=tr-TR',parseSchedule],
         ['attendance','/Ogrenci/Ogr0123/Default.aspx?lang=tr-TR',parseAttendance]
       ] as const
-      for(const [kind,path,parse]of readers){
-        try {Object.assign(data,{[kind]:parse(await (kind==='attendance'?s.client.listedAttendance(path):s.client.academicPage(path)))})}
-        catch(error){if(error instanceof ObsError&&error.code==='session_expired')throw error;warnings.push(kind)}
+      // Keep at most two university requests in flight per student.
+      let next=0
+      const worker=async()=>{
+        while(next<readers.length && !s.closed){
+          const [kind,path,parse]=readers[next++]
+          try {Object.assign(data,{[kind]:parse(await (kind==='attendance'?s.client.listedAttendance(path):s.client.academicPage(path)))})}
+          catch(error){
+            if(error instanceof ObsError&&error.code==='session_expired'){s.closed=true;throw error}
+            warnings.push(kind)
+          }
+        }
       }
+      await Promise.all([worker(),worker()])
+      if(s.closed)throw new ObsError('session_expired')
+      const order:string[]=readers.map(([kind])=>kind)
+      warnings.sort((a,b)=>order.indexOf(a)-order.indexOf(b))
       if(!Object.keys(data).length)throw new ObsError('unexpected_page')
       const result={data:bundleSchema.parse(data),warnings,fetchedAt:new Date().toISOString()}
       s.result=result;return result
@@ -73,7 +85,12 @@ export function createObsRoutes(origin:string,secure:boolean,clientFactory=()=>n
         await client.login(input.username,input.password)
         const old=tokenFor(req);if(old)remove(hash(old))
         const token=randomBytes(32).toString('hex'),now=Date.now()
-        sessions.set(hash(token),{client,created:now,expires:now+ttl})
+        const session:Session={client,created:now,expires:now+ttl}
+        sessions.set(hash(token),session)
+        // The panel joins this same read while the login response is in transit.
+        if(req.headers['x-obs-prefetch']==='1'){
+          void read(session).catch(()=>{if(session.closed)remove(hash(token))})
+        }
         res.setHeader('Set-Cookie',`${name}=${token}; ${flags}; Max-Age=${absolute/1000}`)
         json(res,200,{authenticated:true,mode:'obs'})
       }catch(error){await client.clear();const code=error instanceof ObsError?error.code:'obs_unavailable';json(res,code==='login_failed'?401:code==='verification_required'?409:502,{error:code,stage:error instanceof ObsError?error.stage:undefined})}
