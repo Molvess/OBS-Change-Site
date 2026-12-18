@@ -4,6 +4,7 @@ import { BrowserRouter, MemoryRouter } from 'react-router-dom'
 import App, { PreviewApp } from './ui'
 import './style.css'
 import './theme.css'
+import './gradeColors.css'
 import './sidebar.css'
 import { initPreferences } from './preferences'
 

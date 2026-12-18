@@ -1,0 +1,14 @@
+/* Anadolu Üniversitesi tablosundaki renklerin yaklaşık dijital karşılıkları. */
+.gr-row[data-letter='AA'],.gr-badge[data-letter='AA']{--lc:#2f7f52}
+.gr-row[data-letter='AB'],.gr-badge[data-letter='AB']{--lc:#4f9a69}
+.gr-row[data-letter='BA'],.gr-badge[data-letter='BA']{--lc:#70ad83}
+.gr-row[data-letter='BB'],.gr-badge[data-letter='BB']{--lc:#238896}
+.gr-row[data-letter='BC'],.gr-badge[data-letter='BC']{--lc:#2b9fb4}
+.gr-row[data-letter='CB'],.gr-badge[data-letter='CB']{--lc:#4dafc1}
+.gr-row[data-letter='CC'],.gr-badge[data-letter='CC']{--lc:#4f91bc}
+.gr-row[data-letter='CD'],.gr-badge[data-letter='CD']{--lc:#e4ad26}
+.gr-row[data-letter='DC'],.gr-badge[data-letter='DC']{--lc:#ea8c1e}
+.gr-row[data-letter='DD'],.gr-badge[data-letter='DD']{--lc:#e5731a}
+.gr-row[data-letter='FD'],.gr-badge[data-letter='FD']{--lc:#dc5a38}
+.gr-row[data-letter='FF'],.gr-badge[data-letter='FF']{--lc:#cf3030}
+.gr-row[data-letter='FD'] .gr-badge,.gr-row[data-letter='FF'] .gr-badge,.gr-badge[data-letter='FD'],.gr-badge[data-letter='FF']{background:var(--lc)}

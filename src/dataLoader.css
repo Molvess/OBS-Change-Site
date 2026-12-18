@@ -1,0 +1,35 @@
+/* Veri yükleme ekranı (dataLoader.tsx). Tüm sayfayı kaplar, veri gelince panelin siyah kartına dönüşür. */
+.mo-dl{position:fixed;inset:0;z-index:100;background:var(--hero,#1d1d1f);color:#fff;display:grid;place-items:center;overflow:hidden;clip-path:inset(0 0 0 0 round 0px)}
+.mo-dl canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.mo-dl.mo-dl-fade{opacity:0;transition:opacity .55s ease}
+
+.mo-dl-status{position:relative;display:flex;flex-direction:column;align-items:center;gap:18px;padding:0 24px;text-align:center}
+.mo-dl-status::before{content:'';position:absolute;left:50%;top:50%;width:min(1500px,150vw);height:min(620px,90vh);translate:-50% -50%;background:radial-gradient(closest-side,#00000052,#00000033 40%,#00000014 70%,transparent);z-index:-1;animation:mo-dl-fadein .8s ease both}
+.mo-dl-title{margin:0;font-weight:800;font-size:clamp(36px,6.4vw,92px);line-height:1.02;letter-spacing:-1.6px;filter:blur(0px) drop-shadow(0 2px 18px #000000b0);animation:mo-dl-intro 1.1s cubic-bezier(.25,.6,.3,1) .25s both}
+.mo-dl-grad{background:linear-gradient(100deg,#eceef2 0%,#eceef2 36%,#fff 46%,#fff 54%,#eceef2 64%,#eceef2 100%);background-size:260% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:mo-dl-shine 3.2s linear infinite}
+.mo-dl-nw{white-space:nowrap}
+.mo-dl-dots{color:#f5f5f7}
+.mo-dl-dots i{display:inline-block;font-style:normal;animation:mo-dl-dot 1.4s ease-in-out infinite}
+.mo-dl-dots i:nth-child(2){animation-delay:.18s}
+.mo-dl-dots i:nth-child(3){animation-delay:.36s}
+.mo-dl-step{margin:0;min-height:28px;font-size:clamp(16px,1.6vw,21px);font-weight:600;color:#fff;text-shadow:0 1px 12px #000;animation:mo-dl-fadeup .45s ease both}
+
+/* Veri geldi: yazı söner, ekran karta küçülür */
+.mo-dl.leaving .mo-dl-status{opacity:0;filter:blur(8px);transform:scale(.96);transition:opacity .4s ease,filter .4s ease,transform .5s ease}
+.mo-dl-await{visibility:hidden}
+.mo-dl-reveal>*{animation:mo-dl-reveal .6s cubic-bezier(.2,.7,.2,1) both}
+.mo-dl-reveal>:nth-child(2){animation-delay:.07s}
+.mo-dl-reveal>:nth-child(3){animation-delay:.14s}
+.mo-dl-reveal>:nth-child(4){animation-delay:.21s}
+
+@keyframes mo-dl-intro{from{opacity:0;filter:blur(6px) drop-shadow(0 2px 18px #00000000)}to{opacity:1;filter:blur(0px) drop-shadow(0 2px 18px #000000b0)}}
+@keyframes mo-dl-fadein{from{opacity:0}}
+@keyframes mo-dl-fadeup{from{opacity:0;transform:translateY(4px)}}
+@keyframes mo-dl-shine{from{background-position:100% 0}to{background-position:-60% 0}}
+@keyframes mo-dl-dot{0%,60%,100%{opacity:.25;transform:translateY(0)}30%{opacity:1;transform:translateY(-6px)}}
+@keyframes mo-dl-reveal{from{opacity:0;filter:blur(6px);transform:translateY(6px)}}
+
+@media(max-width:650px){.mo-dl-title{font-size:clamp(30px,9.5vw,46px);letter-spacing:-1px}}
+@media(prefers-reduced-motion:reduce){.mo-dl *,.mo-dl *::before{animation:none!important}.mo-dl-reveal>*{animation:none}}
+html[data-motion='reduce'] .mo-dl *,html[data-motion='reduce'] .mo-dl *::before{animation:none!important}
+html[data-motion='reduce'] .mo-dl-reveal>*{animation:none}
