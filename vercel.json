@@ -1,0 +1,12 @@
+{
+  "rewrites": [
+    {
+      "source": "/api/:path*",
+      "destination": "https://p01--modernobs--qqpzn6v5phb9.code.run/api/:path*"
+    },
+    {
+      "source": "/(.*)",
+      "destination": "https://p01--modernobs--qqpzn6v5phb9.code.run/$1"
+    }
+  ]
+}
