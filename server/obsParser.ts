@@ -43,23 +43,57 @@ function profile($:CheerioAPI) {
   })
   return values
 }
+type ProgramInfo = {track?:string, programKind?:'normal'|'cap'|'minor'}
+function programInfo(text:string):ProgramInfo | undefined {
+  const title=clean(text).replace(/Ç\.\s*A\.\s*P\.?/gi,'ÇAP')
+  if (/\(\s*(?:ÇAP|Ç[iİ]ft\s*Ana\s*dal)\s*\)$/i.test(title)) {
+    return {programKind:'cap',track:title.replace(/\s*\([^()]+\)$/,'').replace(/^Program\s*:\s*/i,'')}
+  }
+  const match=title.match(/^(Program|Ana\s*dal|Normal|ÇAP|Ç[iİ]ft\s*Ana\s*dal|YAP|Yan\s*Dal)(?:\s+(?:Programı|Dersleri|Notları|Ders Programı))?(?:\s*[:–-]\s*(.+))?$/i)
+  if(!match)return
+  const programKind=/^ç/i.test(match[1])?'cap':/^y/i.test(match[1])?'minor':'normal'
+  return {track:match[2],programKind}
+}
+function tableProgram($:CheerioAPI,table:AnyNode,heading:ProgramInfo):ProgramInfo {
+  const el=$(table)
+  const caption=el.children('caption').first().text()
+  const header=el.find('thead tr:first-child th[colspan]').first().text()
+  const own=programInfo(caption) ?? programInfo(el.attr('aria-label') || '') ?? programInfo(header)
+  if(own)return own
+  const panel=el.closest('[role=tabpanel],.tab-pane')
+  if(panel.length){
+    const id=panel.attr('id'),label=panel.attr('aria-labelledby')
+    const tab=$('[role=tab],a[data-toggle=tab],a[data-bs-toggle=tab]').filter((_,node)=>{
+      const button=$(node)
+      return !!((label && button.attr('id')===label) || (id && (button.attr('aria-controls')===id || button.attr('href')==='#'+id || button.attr('data-bs-target')==='#'+id)))
+    }).first()
+    const info=programInfo(tab.text())
+    if(info)return info
+  }
+  return programAt($,table,heading)
+}
+function programAt($:CheerioAPI,node:AnyNode,heading:ProgramInfo):ProgramInfo {
+  const owner=$(node).closest('[data-program],[data-track]')
+  const track=clean(owner.attr('data-program')||owner.attr('data-track'))
+  if(!track)return heading
+  return programInfo(track) ?? {track,programKind:heading.track && heading.track!==track ? undefined : heading.programKind}
+}
 // Index headings once, without serializing and reparsing the page for each term.
 function tableContext($:CheerioAPI,tables:AnyNode[]){
   const wanted=new Set(tables)
-  const context=new Map<AnyNode,{label:string,track?:string}>()
-  let label='',track:string|undefined
+  const context=new Map<AnyNode,{label:string} & ProgramInfo>()
+  let label='',heading:ProgramInfo={}
   const chunks:string[]=[]
   function visit(node:AnyNode){
     if(node.type==='text')chunks.push(node.data)
-    if(node.type==='tag' && /^h[1-5]$/.test(node.name)){
-      const match=clean($(node).text()).match(/^(?:Program|ÇAP|YAP|Çift Anadal|Yan Dal|Yandal)\s*:\s*(.+)$/i)
-      if(match)track=match[1]
+    if(node.type==='tag' && (/^(h[1-6]|legend)$/.test(node.name) || node.attribs.role==='heading' ||
+        /(?:^|\s)(?:panel-heading|card-header|panel-title)(?:\s|$)/.test(node.attribs.class || ''))){
+      heading=programInfo(clean($(node).text())) ?? heading
     }
     if(wanted.has(node)){
       for(const match of chunks.join('').matchAll(/20\d{2}\s*[-–]\s*20\d{2}\s+(?:Güz|Bahar|Yaz)/gi))label=match[0]
       chunks.length=0
-      const owner=$(node).closest('[data-program],[data-track]')
-      context.set(node,{label,track:clean(owner.attr('data-program')||owner.attr('data-track'))||track})
+      context.set(node,{label,...tableProgram($,node,heading)})
       return
     }
     if('children' in node)node.children.forEach(visit)
@@ -93,7 +127,7 @@ export function parseTranscript(html:string): NonNullable<ObsBundle['transcript'
     const summary=$(`[id^="${prefix}_rptTranskriptOrtalama"][id$="_tdYariyil"]`).closest('table')
     const semester=summary.find('tr').filter((_,r)=>clean($(r).children('td').first().text())==='Yarıyıl').first().children('td')
     const cumulative=summary.find('tr').filter((_,r)=>clean($(r).children('td').first().text())==='Birikimli').first().children('td')
-    return {label:clean(`${first.eq(1).text()} ${first.eq(2).text()}`),track:context.get(table)?.track,courses,yano:trNumber(semester.eq(5).text()),gano:trNumber(cumulative.eq(6).text()),completedEcts:trNumber(cumulative.eq(2).text().split('|')[1])}
+    return {label:clean(`${first.eq(1).text()} ${first.eq(2).text()}`),track:context.get(table)?.track,programKind:context.get(table)?.programKind,courses,yano:trNumber(semester.eq(5).text()),gano:trNumber(cumulative.eq(6).text()),completedEcts:trNumber(cumulative.eq(2).text().split('|')[1])}
   }).filter(t=>t.courses.length)
   if(!terms.length)throw new ObsError('unexpected_page')
   let overallGpa:number|null=null
@@ -134,20 +168,24 @@ export function parseGrades(html:string):NonNullable<ObsBundle['grades']> {
 }
 export function parseSchedule(html:string):NonNullable<ObsBundle['schedule']> {
   const $=prepare(html)
-  const table=$('table').toArray().find(node=>$(node).find('tr').first().children('th,td').toArray().slice(0,3).map(c=>clean($(c).text())).join('|')==='Saat|Pazartesi|Salı')
-  if(!table)throw new ObsError('unexpected_page')
+  const tables=$('table').toArray().filter(node=>$(node).find('tr').first().children('th,td').toArray().slice(0,3).map(c=>clean($(c).text())).join('|')==='Saat|Pazartesi|Salı')
+  if(!tables.length)throw new ObsError('unexpected_page')
+  const context=tableContext($,tables)
   const meetings:NonNullable<ObsBundle['schedule']>['meetings']=[]
-  $(table).find('tr').each((_,row)=>{
-    const cells=$(row).children('td').toArray()
-    const range=clean($(cells[0]).text()).match(/(\d{2}:\d{2})\s*[-–]\s*(\d{2}:\d{2})/)
-    if(!range)return
-    cells.slice(1,8).forEach((cell,index)=>{
-      const lines=$(cell).text().split(/\n+/).map(clean).filter(Boolean)
-      if(!/^[A-ZÇĞİÖŞÜ]+\d+(?:\.\d+)?$/.test(lines[0]||'')||lines.length<2)return
-      meetings.push({code:lines[0],name:lines[1],day:index+1,start:range[1],end:range[2],online:/^online$/i.test(lines[2]||''),location:/^online$/i.test(lines[2]||'')?null:lines[2]||null,instructor:lines.slice(3).join(' ')})
+  for(const table of tables){
+    const {track,programKind}=context.get(table)!
+    $(table).find('tr').each((_,row)=>{
+      const cells=$(row).children('td').toArray()
+      const range=clean($(cells[0]).text()).match(/(\d{2}:\d{2})\s*[-–]\s*(\d{2}:\d{2})/)
+      if(!range)return
+      cells.slice(1,8).forEach((cell,index)=>{
+        const lines=$(cell).text().split(/\n+/).map(clean).filter(Boolean)
+        if(!/^[A-ZÇĞİÖŞÜ]+\d+(?:\.\d+)?$/.test(lines[0]||'')||lines.length<2)return
+        meetings.push({...programAt($,cell,{track,programKind}),code:lines[0],name:lines[1],day:index+1,start:range[1],end:range[2],online:/^online$/i.test(lines[2]||''),location:/^online$/i.test(lines[2]||'')?null:lines[2]||null,instructor:lines.slice(3).join(' ')})
+      })
     })
-  })
-  if(!meetings.length && !/ders.*bulunamadı|ders.*yok/i.test($(table).text()))throw new ObsError('unexpected_page')
+  }
+  if(!meetings.length && !tables.some(table=>/ders.*bulunamadı|ders.*yok/i.test($(table).text())))throw new ObsError('unexpected_page')
   return {capturedAt:time(),period:period($),profile:profile($),meetings}
 }
 export function parseAttendance(html:string):NonNullable<ObsBundle['attendance']> {

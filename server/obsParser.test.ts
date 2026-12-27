@@ -42,9 +42,28 @@ describe('OBS HTML field mapping',()=>{
   const transcriptRow=(code:string)=>['Zorunlu','2025 - 2026','Güz',code,'Örnek Ders','3,00 | 5,00','','','','4','20,00','91','AA',''].map(value=>`<td>${value}</td>`).join('')
   const transcript=parseTranscript(`<h2>Program: Bilgisayar Programcılığı</h2><table><tr><th id="main_thDersKoduHeader">Kod</th></tr><tr>${transcriptRow('MAIN101')}</tr></table><h2>ÇAP: Grafik Tasarım</h2><table><tr><th id="double_thDersKoduHeader">Kod</th></tr><tr>${transcriptRow('DOUBLE101')}</tr></table>`)
   expect(transcript.terms.map(term=>[term.track,term.courses[0].code])).toEqual([['Bilgisayar Programcılığı','MAIN101'],['Grafik Tasarım','DOUBLE101']])
+  expect(transcript.terms.map(term=>term.programKind)).toEqual(['normal','cap'])
   const gradeTable=(prefix:string,code:string)=>`<table><tr><th id="${prefix}_thDersKodu">Kod</th></tr><tr><td id="${prefix}_tdDersKodu">${code}</td><td id="${prefix}_tdDersAdi">Örnek Ders</td></tr></table>`
   const grades=parseGrades(`<h2>Program: Bilgisayar Programcılığı</h2><p>2025 - 2026 Güz</p>${gradeTable('main','MAIN101')}<h2>YAP: Grafik Tasarım</h2><p>2025 - 2026 Güz</p>${gradeTable('double','DOUBLE101')}`)
   expect(grades.terms.map(term=>[term.track,term.courses[0].code])).toEqual([['Bilgisayar Programcılığı','MAIN101'],['Grafik Tasarım','DOUBLE101']])
+  expect(grades.terms.map(term=>term.programKind)).toEqual(['normal','minor'])
+ })
+ it('preserves both timetable tables and their program headings',()=>{
+  const table='<table><tr><th>Saat</th><th>Pazartesi</th><th>Salı</th></tr><tr><td>09:00 - 11:00</td><td>TEST101.1<br>Ders<br>A101</td><td></td></tr></table>'
+  const result=parseSchedule('<h2>Program: Yazılım</h2>'+table+'<h2>ÇİFT ANADAL: Grafik</h2>'+table)
+  expect(result.meetings.map(m=>[m.programKind,m.track])).toEqual([['normal','Yazılım'],['cap','Grafik']])
+ })
+ it('links each grade table to its own tab even when tab titles come before both panels',()=>{
+  const table=(id:string)=>'<table><tr><th id="'+id+'_thDersKodu">Kod</th></tr><tr><td id="'+id+'_tdDersKodu">ABC101</td><td id="'+id+'_tdDersAdi">Ders</td></tr></table>'
+  const tabs='<button role="tab" aria-controls="main">Anadal</button><button id="second" role="tab">Çift Anadal Programı</button>'
+  const grades=parseGrades(tabs+'<section id="main" role="tabpanel">2026-2027 Güz'+table('normal')+'</section><section aria-labelledby="second" role="tabpanel">2026-2027 Güz'+table('extra')+'</section>')
+  expect(grades.terms.map(t=>t.programKind)).toEqual(['normal','cap'])
+  expect(grades.terms.map(t=>t.label)).toEqual(['2026-2027 Güz','2026-2027 Güz'])
+ })
+ it('resolves schedule captions, including a ÇAP suffix, without leaking it into the next table',()=>{
+  const table=(caption:string)=>'<table><caption>'+caption+'</caption><tr><th>Saat</th><th>Pazartesi</th><th>Salı</th></tr><tr><td>09:00 - 11:00</td><td>TEST101.1<br>Ders<br>A101</td><td></td></tr></table>'
+  const result=parseSchedule(table('Grafik (ÇAP)')+table('Anadal'))
+  expect(result.meetings.map(m=>m.programKind)).toEqual(['cap','normal'])
  })
  it('preserves split weekly meetings and online locations',()=>{
   const row=(time:string)=>`<tr><td>${time}</td><td>TEST101.1<br>Örnek Ders<br>online<br>Örnek Hoca</td><td></td><td></td><td></td><td></td><td></td><td></td></tr>`

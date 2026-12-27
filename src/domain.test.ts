@@ -6,8 +6,12 @@ describe('academic data', () => {
   it('validates the complete mock snapshot and keeps references intact', async () => {
     const snapshot = snapshotSchema.parse(await mockProvider.getSnapshot())
     const ids = new Set(snapshot.courses.map(c => c.id))
+    const periodIds = new Set(snapshot.periods.map(p => p.id))
+    expect(snapshot.hasCap).toBe(true)
+    expect(snapshot.periods.some(p => p.isCap)).toBe(true)
+    expect(snapshot.meetings.some(m => m.program === 'cap')).toBe(true)
     expect(snapshot.meetings.every(m => ids.has(m.courseId))).toBe(true)
-    expect(snapshot.grades.every(g => ids.has(g.courseId))).toBe(true)
+    expect(snapshot.grades.every(g => ids.has(g.courseId) && periodIds.has(g.periodId))).toBe(true)
     expect(snapshot.attendance.every(a => ids.has(a.courseId))).toBe(true)
     expect(snapshot.exams.every(e => ids.has(e.courseId))).toBe(true)
   })

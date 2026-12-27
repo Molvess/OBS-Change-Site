@@ -185,7 +185,6 @@ html[data-motion='reduce']
 .lp-sh-form input{width:100%;box-sizing:border-box;height:52px;padding:0 16px;border:1px solid rgba(255,255,255,.14);border-radius:16px;background:rgba(255,255,255,.07);color:#fff;font:500 16px/1 inherit;outline:none;transition:border-color .2s,background .2s,box-shadow .2s}
 .lp-sh-form input::placeholder{color:rgba(255,255,255,.3)}
 .lp-sh-form input:focus{border-color:#4d83ff;background:rgba(255,255,255,.1);box-shadow:0 0 0 4px rgba(47,107,255,.25)}
-.lp-sh-form input:-webkit-autofill{-webkit-text-fill-color:#fff;box-shadow:0 0 0 60px #15171c inset}
 .lp-sh-eye{position:absolute;right:6px;top:50%;translate:0 -50%;display:grid;place-items:center;width:40px;height:40px;border:0;border-radius:12px;background:none;color:rgba(255,255,255,.55)}
 .lp-sh-eye:hover{color:#fff}
 .lp-sh-error{margin:0;padding:12px 14px;border-radius:14px;background:rgba(255,69,58,.14);border:1px solid rgba(255,69,58,.35);color:#ffb4ae;font-size:13px;line-height:1.5}
@@ -215,7 +214,7 @@ html[data-motion='reduce']
 .lp-sh-fld{position:relative;display:block}
 .lp-sh-fld input{height:58px;padding:20px 16px 6px;border-radius:18px}
 .lp-sh-form .lp-sh-fld label,.lp-sh-pair .lp-sh-fld label{position:absolute;left:17px;top:50%;display:block;translate:0 -50%;margin:0;max-width:calc(100% - 34px);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:15px;font-weight:500;color:rgba(255,255,255,.45);pointer-events:none;transition:top .28s cubic-bezier(.2,.9,.3,1.12),font-size .28s cubic-bezier(.2,.9,.3,1.12),color .2s,translate .28s}
-.lp-sh-fld input:focus + label,.lp-sh-fld input:not(:placeholder-shown) + label,.lp-sh-fld input:-webkit-autofill + label{top:20px;font-size:11px;font-weight:650;letter-spacing:.01em;color:rgba(255,255,255,.62)}
+.lp-sh-fld input:is(:focus,:not(:placeholder-shown),:autofill,:-webkit-autofill) + label{top:17px;font-size:11px;font-weight:650;letter-spacing:.01em;color:rgba(255,255,255,.62)}
 .lp-sh-fld input:focus + label{color:#8fb0ff}
 .lp-sh-fld:has(.lp-sh-eye) input{padding-right:54px}
 .lp-sh-fld input::placeholder{color:transparent}
@@ -288,6 +287,12 @@ html[data-motion='reduce']
 /* seçili yazı vurgusu, görünen yazıyla aynı genişlikte olsun */
 .lp-sh-fld[data-fx=chr] input{font-size:17px}
 .lp-sh-fld[data-fx=dot] input::selection{background:transparent}
+/* Kayıtlı bilgileri tarayıcı çizer. Bazı parola yöneticileri input olayı göndermeden alanı doldurur. */
+.lp-sh-fld input:is(:autofill,:-webkit-autofill){box-shadow:0 0 0 60px #15171c inset}
+.lp-sh-fld input:is(:autofill,:-webkit-autofill,:not(:placeholder-shown):not(:has(~ .lp-sh-mirror > span))){color:#fff;-webkit-text-fill-color:#fff;caret-color:#8fb0ff}
+.lp-sh-fld input:is(:autofill,:-webkit-autofill) ~ .lp-sh-mirror,
+.lp-sh-fld input:not(:placeholder-shown) ~ .lp-sh-mirror:not(:has(span)),
+.lp-sh-fld input:placeholder-shown:not(:focus) ~ .lp-sh-mirror{display:none}
 /* Mobile keyboards move the native caret (including iOS space-bar trackpad mode).
    Show the real text and caret on touch devices instead of the animated mirror. */
 @media (pointer:coarse){.lp-sh-fld input{color:#fff;-webkit-text-fill-color:#fff;caret-color:#8fb0ff}.lp-sh-fld .lp-sh-mirror{display:none}.lp-sh-fld input::selection{background:rgba(77,131,255,.45)}}

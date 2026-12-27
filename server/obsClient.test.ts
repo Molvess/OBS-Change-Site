@@ -1,7 +1,74 @@
 import { describe,it,expect,vi } from 'vitest'
 import { ObsClient,OBS,LOGIN,loginFields,redirectTarget } from './obsClient'
+import { readProgramPage } from './programListing'
+import { realSnapshot } from '../src/realSnapshot'
 const form='<form action="login.aspx"><input type="hidden" name="__VIEWSTATE" value="fixture-state"><input type="hidden" name="__EVENTVALIDATION" value="fixture-validation"><input name="txtLogin"><input type="password" name="txtPassword"><input name="btnLogin" value="Giriş"></form>'
 const html=(body:string,headers:Record<string,string>={})=>new Response(body,{headers:{'Content-Type':'text/html',...headers}})
+describe('OBS program listing',()=>{
+ const path='/Ogrenci/Ogr0205/Default.aspx?lang=tr-TR'
+ const schedule=(code:string)=>'<table><tr><th>Saat</th><th>Pazartesi</th><th>Salı</th></tr><tr><td>08:30 - 10:15</td><td>'+code+'<br>Ders<br>D101</td></tr></table>'
+ const selector='<form action="Default.aspx?lang=tr-TR"><input type="hidden" name="__VIEWSTATE" value="state"><input type="hidden" name="__EVENTVALIDATION" value="valid"><select name="program"><option value="17">Anadal</option><option value="42">Çift Anadal</option></select><input type="submit" name="btnListele" value="Listele"><input type="submit" name="btnIndir" value="İndir"></form>'
+ const selected=selector.replace('value="42"','value="42" selected')
+ const source=selector+schedule('ANA101')
+ it('recognizes a Web Forms listing button and omits unrelated password inputs',async()=>{
+   const listing=source.replace('type="submit" name="btnListele" value="Listele"','type="button" id="btnListele_input" name="btnListele" value="LİSTELE"')
+     .replace('</form>','<input type="password" name="other" value="fixture"></form>')
+   const transport=vi.fn<typeof fetch>().mockResolvedValueOnce(html(listing)).mockResolvedValueOnce(html(selected+schedule('ART101')))
+   const data=await readProgramPage(new ObsClient(transport),'schedule',path,[])
+   const fields=new URLSearchParams(transport.mock.calls[1][1]?.body as string)
+   expect(fields.get('btnListele')).toBe('LİSTELE')
+   expect(fields.has('other')).toBe(false)
+   expect(realSnapshot(data).hasCap).toBe(true)
+ })
+ it('identifies a missing listing control without exposing form data',async()=>{
+   const transport=vi.fn<typeof fetch>().mockResolvedValueOnce(html(source.replace('value="Listele"','value="İndir"')))
+   const warnings:string[]=[]
+   const data=await readProgramPage(new ObsClient(transport),'schedule',path,warnings)
+   expect(warnings).toEqual(['cap_schedule:control'])
+   expect(data.schedule?.meetings).toHaveLength(1)
+   expect(transport).toHaveBeenCalledTimes(1)
+ })
+ it('requests only the offered ÇAP value and keeps the main timetable',async()=>{
+   const transport=vi.fn<typeof fetch>().mockResolvedValueOnce(html(source)).mockResolvedValueOnce(html(selected+schedule('ART101')))
+   const warnings:string[]=[]
+   const data=await readProgramPage(new ObsClient(transport),'schedule',path,warnings)
+   const fields=new URLSearchParams(transport.mock.calls[1][1]?.body as string)
+   expect(Object.fromEntries(fields)).toEqual({__VIEWSTATE:'state',__EVENTVALIDATION:'valid',program:'42',btnListele:'Listele'})
+   expect(warnings).toEqual([])
+   expect(realSnapshot(data).meetings.map(m=>m.program)).toEqual(['normal','cap'])
+ })
+ it('uses the select postback for grades and keeps each set of scores separate',async()=>{
+   const table=(n:number)=>'<p>2026-2027 Güz</p><table><tr><th id="term_thDersKodu">Kod</th></tr><tr><td id="term_tdDersKodu">ABC101</td><td id="term_tdDersAdi">Ders</td><td id="term_tdBn">'+n+'</td></tr></table>'
+   const auto=selector.replace('name="program"', 'name="program" onchange="__doPostBack(\'program\',\'\')"').replace('value="Listele"','value="İndir"')
+   const transport=vi.fn<typeof fetch>().mockResolvedValueOnce(html(auto+table(80))).mockResolvedValueOnce(html(selected+table(95)))
+   const data=await readProgramPage(new ObsClient(transport),'grades','/Ogrenci/Ogr0201/Default.aspx',[])
+   expect(new URLSearchParams(transport.mock.calls[1][1]?.body as string).get('__EVENTTARGET')).toBe('program')
+   const result=realSnapshot(data)
+   expect(result.grades.map(g=>g.score)).toEqual([80,95])
+   expect(result.grades[0].periodId).not.toEqual(result.grades[1].periodId)
+ })
+ it.each([source.replace('Çift Anadal','Yan Dal'),source.replace('value="42"','disabled value="42"'),source.replace('Default.aspx','https://example.org/Default.aspx')])('never submits an unrelated or unavailable option',async page=>{
+   const transport=vi.fn<typeof fetch>().mockResolvedValueOnce(html(page))
+   const data=await readProgramPage(new ObsClient(transport),'schedule',path,[])
+   expect(transport).toHaveBeenCalledTimes(1)
+   expect(realSnapshot(data).hasCap).toBe(false)
+ })
+ it.each([source,selected+schedule('ANA101'),selected+'<p>Kayıt bulunamadı</p>'])('does not treat a generic selector or repeated results as enrollment',async page=>{
+   const transport=vi.fn<typeof fetch>().mockResolvedValueOnce(html(source)).mockResolvedValueOnce(html(page))
+   const data=await readProgramPage(new ObsClient(transport),'schedule',path,[])
+   expect(realSnapshot(data).hasCap).toBe(false)
+   expect(data.schedule?.meetings).toHaveLength(1)
+ })
+ it('keeps main data on a failed second listing but stops on session expiration',async()=>{
+   const transport=vi.fn<typeof fetch>().mockResolvedValueOnce(html(source)).mockResolvedValueOnce(html(selected+'<p>unexpected</p>'))
+   const warnings:string[]=[]
+   const data=await readProgramPage(new ObsClient(transport),'schedule',path,warnings)
+   expect(data.schedule?.meetings).toHaveLength(1)
+   expect(warnings).toEqual(['cap_schedule:table'])
+   transport.mockResolvedValueOnce(html(source)).mockResolvedValueOnce(html(form))
+   await expect(readProgramPage(new ObsClient(transport),'schedule',path,[])).rejects.toMatchObject({code:'session_expired'})
+ })
+})
 describe('OBS form transport boundaries',()=>{
  it('submits only the attendance listing button with the current Web Forms state',async()=>{
   const source='<form action="Default.aspx?lang=tr-TR"><input type="hidden" name="__VIEWSTATE" value="fresh"><input type="hidden" name="__EVENTVALIDATION" value="valid"><input name="ccYilDonem__cmbYil_Input" value="2026-2027"><input type="submit" id="btnListele_input" name="btnListele" value="Listele"><input type="submit" name="btnIndir" value="İndir"></form>'

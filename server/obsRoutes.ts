@@ -1,7 +1,8 @@
 import { createHash, randomBytes } from 'node:crypto'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { ObsClient, ObsError } from './obsClient'
-import { parseGrades,parseTranscript,parseSchedule,parseAttendance } from './obsParser'
+import { parseAttendance } from './obsParser'
+import { readProgramPage } from './programListing'
 import { bundleSchema, type ObsBundle } from '../src/obs'
 
 type Result={data:ObsBundle,warnings:string[],fetchedAt:string}
@@ -40,20 +41,22 @@ export function createObsRoutes(origin:string,secure:boolean,clientFactory=()=>n
       let publish!:(value:Result|null)=>void
       s.overview=new Promise(resolve=>{publish=resolve})
       const readers=[
-        ['schedule','/Ogrenci/Ogr0205/Default.aspx?lang=tr-TR',parseSchedule],
-        ['transcript','/Ogrenci/Ogr0721/Default.aspx?lang=tr-TR',parseTranscript],
-        ['grades','/Ogrenci/Ogr0201/Default.aspx?lang=tr-TR',parseGrades],
-        ['attendance','/Ogrenci/Ogr0123/Default.aspx?lang=tr-TR',parseAttendance]
+        ['schedule','/Ogrenci/Ogr0205/Default.aspx?lang=tr-TR'],
+        ['transcript','/Ogrenci/Ogr0721/Default.aspx?lang=tr-TR'],
+        ['grades','/Ogrenci/Ogr0201/Default.aspx?lang=tr-TR'],
+        ['attendance','/Ogrenci/Ogr0123/Default.aspx?lang=tr-TR']
       ] as const
       // Keep at most two university requests in flight per student.
       let next=0
       const worker=async()=>{
         while(next<readers.length && !s.closed){
-          const [kind,path,parse]=readers[next++]
+          const [kind,path]=readers[next++]
           try {
-            const html=await (kind==='attendance'?s.client.listedAttendance(path):s.client.academicPage(path))
+            const page=kind==='attendance'
+              ? {attendance:parseAttendance(await s.client.listedAttendance(path))}
+              : await readProgramPage(s.client,kind,path,warnings)
             if(s.closed)return
-            Object.assign(data,{[kind]:parse(html)})
+            Object.assign(data,page)
             if(kind==='schedule')publish({data:bundleSchema.parse({schedule:data.schedule}),warnings:[],fetchedAt:new Date().toISOString()})
           }
           catch(error){

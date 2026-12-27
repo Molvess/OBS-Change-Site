@@ -13,6 +13,7 @@ import { resolveTheme, setThemeMode, THEME_EVENT } from './preferences'
 import { SortHead, useColumnSort } from './sortHead'
 import { Dropdown, SettingsPage, SlideGroup } from './academicUi'
 import type { ObsBundle } from './obs'
+import { calendarLayout } from './calendarLayout'
 import { realSnapshot, type RealSnapshot } from './realSnapshot'
 
 // Verinin kaynağı: 'demo' = örnek veri, 'obs' = gerçek OBS. Demoya özel yazılar sadece 'demo'da görünür.
@@ -183,17 +184,17 @@ function Dashboard({s,partial=false}:{s:Snapshot,partial?:boolean}) {
             <NavLink to="/devamsizlik" className="dash-stat"><span>Devamsızlıkta dikkat</span>{partial?<small>Yükleniyor…</small>:<strong>{risky.length}<small> ders</small></strong>}</NavLink>
           </div>
         </div>
+        <section className="dash-sec dash-today"><div className="dash-sec-head"><h2>Bugünün dersleri</h2><NavLink to="/ders-programi" className="text-link">Tüm program <ArrowRight size={14}/></NavLink></div>
+          {todays.length ? todays.map(m=>{const c=courseFor(s,m.courseId);return <div className="dash-row" key={m.id}><div className="dash-time">{m.start}<small>{m.end}</small></div><span className={`course-bar ${c?.color}`}/><div className="dash-info"><strong>{c?.name}</strong><span>{where(m)} · {c?.instructor}</span></div></div>}) : <Empty icon={<CalendarDays aria-hidden="true"/>} text="Bugün programında ders bulunmuyor."/>}
+        </section>
         <div className="dash-cols">
-          <section className="dash-sec"><div className="dash-sec-head"><h2>Bugünün dersleri</h2><NavLink to="/ders-programi" className="text-link">Tüm program <ArrowRight size={14}/></NavLink></div>
-            {todays.length ? todays.map(m=>{const c=courseFor(s,m.courseId);return <div className="dash-row" key={m.id}><div className="dash-time">{m.start}<small>{m.end}</small></div><span className={`course-bar ${c?.color}`}/><div className="dash-info"><strong>{c?.name}</strong><span>{where(m)} · {c?.instructor}</span></div></div>}) : <Empty text="Bugün programında ders bulunmuyor."/>}
-          </section>
           <section className="dash-sec"><div className="dash-sec-head"><h2>Yaklaşan sınavlar</h2><NavLink to="/sinavlar" className="text-link">Sınav takvimi <ArrowRight size={14}/></NavLink></div>
-            {upcoming.length ? upcoming.slice(0,3).map(e=><div className="dash-row" key={e.id}><div className="date-square"><strong>{new Date(`${e.date}T12:00:00`).getDate()}</strong><span>{fmtDate(e.date,{month:'short'}).toLocaleUpperCase('tr-TR')}</span></div><div className="dash-info"><strong>{courseFor(s,e.courseId)?.name}</strong><span>{e.title} · {e.start} · {e.location ?? 'Konum açıklanmadı'}</span></div></div>) : <Empty text="Yaklaşan sınav görünmüyor."/>}
+            {upcoming.length ? upcoming.slice(0,3).map(e=><div className="dash-row" key={e.id}><div className="date-square"><strong>{new Date(`${e.date}T12:00:00`).getDate()}</strong><span>{fmtDate(e.date,{month:'short'}).toLocaleUpperCase('tr-TR')}</span></div><div className="dash-info"><strong>{courseFor(s,e.courseId)?.name}</strong><span>{e.title} · {e.start} · {e.location ?? 'Konum açıklanmadı'}</span></div></div>) : <Empty icon={<Clock3 aria-hidden="true"/>} text="Yaklaşan sınav görünmüyor."/>}
+          </section>
+          <section className="dash-sec"><div className="dash-sec-head"><h2>Son not güncellemeleri</h2><NavLink to="/notlar" className="text-link">Tüm notlar <ArrowRight size={14}/></NavLink></div>
+            {partial?<Empty text="Notlar yükleniyor…"/>:recent.length ? recent.map(g=><div className="dash-row" key={g.courseId}><span className={`course-icon ${courseFor(s,g.courseId)?.color}`}>{abbr(courseFor(s,g.courseId)?.name)}</span><div className="dash-info"><strong>{courseFor(s,g.courseId)?.name}</strong><span>{g.publishedAt?fmtDate(g.publishedAt):'OBS not kaydı'}</span></div><span className="gr-badge" data-letter={g.letter ?? ''}>{g.letter||'—'}</span></div>) : <Empty icon={<BookOpen aria-hidden="true"/>} text="Henüz yayımlanmış not yok."/>}
           </section>
         </div>
-        <section className="dash-sec"><div className="dash-sec-head"><h2>Son not güncellemeleri</h2><NavLink to="/notlar" className="text-link">Tüm notlar <ArrowRight size={14}/></NavLink></div>
-          {partial?<Empty text="Notlar yükleniyor…"/>:recent.length ? recent.map(g=><div className="dash-row" key={g.courseId}><span className={`course-icon ${courseFor(s,g.courseId)?.color}`}>{abbr(courseFor(s,g.courseId)?.name)}</span><div className="dash-info"><strong>{courseFor(s,g.courseId)?.name}</strong><span>{g.publishedAt?fmtDate(g.publishedAt):'OBS not kaydı'}</span></div><span className="gr-badge" data-letter={g.letter ?? ''}>{g.letter||'—'}</span></div>) : <Empty text="Henüz yayımlanmış not yok."/>}
-        </section>
       </div>
       <aside className="dash-side" aria-label="Duyurular"><div className="dash-sec-head"><h2>Duyurular</h2><DemoOnly><span className="muted-small">Demo içerik</span></DemoOnly></div>
         {s.announcements.map(a=><div className="dash-note" key={a.id}><div className={`announcement-dot ${a.important?'important':''}`}/><div><strong>{a.title}</strong><p>{a.body}</p><span>{fmtDate(a.date)}</span></div></div>)}
@@ -209,9 +210,12 @@ function Timetable({s}:{s:Snapshot}) {
   const currentDay=(today.getDay()+6)%7+1
   const [selected,setSelected]=useState(currentDay<=5?currentDay:1)
   const [period,setPeriod]=useState(s.activePeriodId)
+  const [program,setProgram]=useState<'normal'|'cap'|'both'>('both')
   const isActive=period===s.activePeriodId
   const periodLabel=s.periods.find(p=>p.id===period)?.label ?? ''
-  const meetings=s.meetings.filter(m=>m.day>=1&&m.day<=5&&(m.periodId??s.activePeriodId)===period)
+  const periodMeetings=s.meetings.filter(m=>m.day>=1&&m.day<=5&&(m.periodId??s.activePeriodId)===period)
+  const meetings=periodMeetings.filter(m=>!s.hasCap || program==='both' || m.program===program || m.program==='shared')
+  const hasUnknown=s.hasCap && periodMeetings.some(m=>m.program==='unknown')
   const first=Math.floor(Math.min(480,...meetings.map(m=>toMin(m.start)))/60)
   const last=Math.ceil(Math.max(1020,...meetings.map(m=>toMin(m.end)))/60)
   const hours=Array.from({length:last-first},(_,i)=>first+i)
@@ -220,21 +224,31 @@ function Timetable({s}:{s:Snapshot}) {
   const where=(m:{mode?:string,location?:string|null})=>m.mode==='online'?'Çevrim içi':m.location ?? 'Konum yok'
   const dayList=(day:number)=>meetings.filter(m=>m.day===day).sort((a,b)=>a.start.localeCompare(b.start))
   return <div className="tt-page" data-anim={rich?'rich':'lite'} data-view={view}>
-    <Heading eyebrow={periodLabel.toLocaleUpperCase('tr-TR')} title="Ders programı" action={<div className="tt-actions"><Dropdown value={period} onChange={e=>setPeriod(e.target.value)} aria-label="Dönem seç">{s.periods.map(p=><option key={p.id} value={p.id}>{p.label}</option>)}</Dropdown><SlideGroup className="segmented" label="Görünüm" dep={view}><button type="button" className={view==='week'?'selected':''} aria-pressed={view==='week'} onClick={()=>setView('week')}>Haftalık</button><button type="button" className={view==='day'?'selected':''} aria-pressed={view==='day'} onClick={()=>setView('day')}>Günlük</button></SlideGroup></div>}/>
+    <Heading eyebrow={periodLabel.toLocaleUpperCase('tr-TR')} title="Ders programı" action={<div className="tt-actions">
+      {s.hasCap && <div className="program-picker">
+        <Dropdown value={program} onChange={e=>setProgram(e.target.value as typeof program)} aria-label="Ders programı seç">
+          <option value="normal">Normal</option><option value="cap">ÇAP</option><option value="both">İkisi</option>
+        </Dropdown>
+      </div>}
+      <Dropdown value={period} onChange={e=>setPeriod(e.target.value)} aria-label="Dönem seç">{s.periods.filter(p=>!p.isCap).map(p=><option key={p.id} value={p.id}>{p.label}</option>)}</Dropdown><SlideGroup className="segmented" label="Görünüm" dep={view}><button type="button" className={view==='week'?'selected':''} aria-pressed={view==='week'} onClick={()=>setView('week')}>Haftalık</button><button type="button" className={view==='day'?'selected':''} aria-pressed={view==='day'} onClick={()=>setView('day')}>Günlük</button></SlideGroup></div>}/>
+    {hasUnknown && <p className="tt-past-note">Programı belirlenemeyen dersler yalnızca “İkisi” görünümünde yer alır.</p>}
     <div className="tt-grid" style={{'--hours':hours.length} as CSSProperties}>
       <div className="tt-corner"/>
       <div className="tt-axis">{hours.map(h=><span key={h} style={{left:`${(h-first)/hours.length*100}%`}}>{String(h).padStart(2,'0')}:00</span>)}</div>
-      {days.slice(0,5).map((d,i)=>{const day=i+1;return <Fragment key={d}>
+      {days.slice(0,5).map((d,i)=>{const day=i+1
+        const events=calendarLayout(dayList(day))
+        const rows=Math.max(1,...events.map(event=>event.lanes))
+        return <Fragment key={d}>
         <div className={`tt-dayhead ${isActive&&currentDay===day?'today':''}`} style={{'--k':i} as CSSProperties}><span>{d}</span>{isActive&&currentDay===day&&<em>bugün</em>}</div>
-        <div className={`tt-row ${isActive&&currentDay===day?'today':''}`} style={{'--k':i} as CSSProperties}>
+        <div className={`tt-row ${isActive&&currentDay===day?'today':''}`} style={{'--k':i,minHeight:108*rows} as CSSProperties}>
           {showNow&&currentDay===day&&<u className="tt-now" style={{left:`${(nowMin-first*60)/60/hours.length*100}%`}}/>}
-          {dayList(day).map((m,ei)=>{const c=courseFor(s,m.courseId);const left=(toMin(m.start)-first*60)/60/hours.length*100,w=(toMin(m.end)-toMin(m.start))/60/hours.length*100;return <div key={m.id} className={`tt-ev ${c?.color} ${toMin(m.end)-toMin(m.start)<=60?'short':''}`} style={{left:`calc(${left}% + 2px)`,width:`calc(${w}% - 4px)`,'--e':ei} as CSSProperties} title={`${c?.name} · ${m.start}–${m.end} · ${where(m)}`}>
-            <strong>{c?.name}</strong><span>{m.start}–{m.end}</span><small>{where(m)}</small></div>})}
+          {events.map(({meeting:m,lane,lanes},ei)=>{const c=courseFor(s,m.courseId);const left=(toMin(m.start)-first*60)/60/hours.length*100,w=(toMin(m.end)-toMin(m.start))/60/hours.length*100;return <div key={m.id} className={`tt-ev ${c?.color} ${toMin(m.end)-toMin(m.start)<=60?'short':''}`} style={{top:`calc(${lane*100/lanes}% + 9px)`,bottom:`calc(${(lanes-lane-1)*100/lanes}% + 9px)`,left:`calc(${left}% + 2px)`,width:`calc(${w}% - 4px)`,'--e':ei} as CSSProperties} title={`${c?.name} · ${m.start}–${m.end} · ${where(m)}`}>
+            <strong>{m.program==='cap' && program==='both' ? 'ÇAP · ' : ''}{c?.name}</strong><span>{m.start}–{m.end}</span><small>{where(m)}</small></div>})}
         </div>
       </Fragment>})}
     </div>
     <SlideGroup className="segmented tt-days" label="Gün" dep={selected+view}>{days.slice(0,5).map((d,i)=><button key={d} type="button" role="tab" aria-selected={selected===i+1} className={selected===i+1?'active on':''} onClick={()=>setSelected(i+1)}>{['Pzt','Sal','Çar','Per','Cum'][i]}{isActive&&currentDay===i+1&&<i/>}</button>)}</SlideGroup>
-    <div className="tt-list">{dayList(selected).length?dayList(selected).map(m=>{const c=courseFor(s,m.courseId);return <div className="dash-row" key={m.id}><div className="dash-time">{m.start}<small>{m.end}</small></div><span className={`course-bar ${c?.color}`}/><div className="dash-info"><strong>{c?.name}</strong><span>{where(m)} · {c?.instructor}</span></div></div>}):<Empty text="Bu gün ders yok. Kendine zaman ayır."/>}</div>
+    <div className="tt-list">{dayList(selected).length?dayList(selected).map(m=>{const c=courseFor(s,m.courseId);return <div className="dash-row" key={m.id}><div className="dash-time">{m.start}<small>{m.end}</small></div><span className={`course-bar ${c?.color}`}/><div className="dash-info"><strong>{m.program==='cap' && program==='both' ? 'ÇAP · ' : ''}{c?.name}</strong><span>{where(m)} · {c?.instructor}</span></div></div>}):<Empty text="Bugün ders yok. Kendine zaman ayır."/>}</div>
   </div>
 }
 
@@ -319,15 +333,25 @@ function useCountUp(target:number|null,enabled:boolean,ms=900){
 function Grades({s}:{s:Snapshot}) {
   const isDemo=useIsDemo()
   const intro = useRichIntro('grades')
-  const [period,setPeriod] = useState(s.activePeriodId)
+  const [program,setProgram] = useState<'normal'|'cap'>('normal')
+  const [semester,setSemester] = useState(() => s.periods.find(p => p.id === s.activePeriodId)?.semester ?? s.activePeriodId)
   const [filter,setFilter] = useState<'all'|'published'|'pending'>('all')
+  const cap = !!s.hasCap && program==='cap'
+  const periods = s.periods.filter(p=>Boolean(p.isCap)===cap)
+    .map(p=>p.isCap && p.semester ? {...p,label:p.semester,short:s.periods.find(n=>!n.isCap&&(n.semester??n.id)===p.semester)?.short ?? p.semester} : p)
+  const period = periods.find(p=>(p.semester??p.id)===semester)?.id ?? periods[0]?.id
+  const setPeriod = (id:string) => {
+    const chosen=periods.find(p=>p.id===id)
+    setSemester(chosen?.semester ?? id)
+    setFilter('all')
+  }
   const [order,setOrder] = useState<'name'|'score'|'date'>('name')
   const [shown,setShown] = useState(!intro)
   useEffect(()=>{if(!intro)return;const f=requestAnimationFrame(()=>setShown(true));return()=>cancelAnimationFrame(f)},[intro])
   const grades = s.grades.filter(g => g.periodId === period)
   const published = grades.filter(g => g.score !== null)
   const pending = grades.filter(g => g.score === null)
-  const average = shownGpa(s,period)
+  const average = period ? shownGpa(s,period) : null
   const counted = useCountUp(average,intro)
   const midDone = grades.filter(g => g.midterm != null).length
   const finDone = grades.filter(g => g.final != null).length
@@ -348,7 +372,7 @@ function Grades({s}:{s:Snapshot}) {
   const R=54, C=2*Math.PI*R
   const frac = average===null?0:average/4
   return <div className={`gr-page ${intro?'gr-intro':''}`}>
-    <Heading eyebrow="" title="Notlarım" action={<Dropdown value={period} onChange={e => {setPeriod(e.target.value);setFilter('all')}} aria-label="Dönem seç">{s.periods.map(p => <option key={p.id} value={p.id}>{p.label}</option>)}</Dropdown>}/>
+    <Heading eyebrow="" title="Notlarım" action={periods.length>0 && <Dropdown value={period} onChange={e=>setPeriod(e.target.value)} aria-label="Dönem seç">{periods.map(p => <option key={p.id} value={p.id}>{p.label}</option>)}</Dropdown>}/>
     <div className="gr-hero">
       <div className="gr-ring" aria-label={`Dönem ortalaması ${fmt2(average)} / 4`}>
         <svg viewBox="0 0 128 128" aria-hidden="true"><circle cx="64" cy="64" r={R} className="gr-ring-bg"/><circle cx="64" cy="64" r={R} className="gr-ring-fg" strokeDasharray={C} strokeDashoffset={shown?C*(1-frac):C} transform="rotate(-90 64 64)"/></svg>
@@ -362,7 +386,7 @@ function Grades({s}:{s:Snapshot}) {
           <div><strong>{earnedEcts}<small> / {totalEcts}</small></strong><span>kazanılan AKTS</span></div>
         </div>
       </div>
-      <TermTrend s={s} animate={intro} active={period} onPick={id=>{setPeriod(id);setFilter('all')}}/>
+      <TermTrend s={{...s,periods}} animate={intro} active={period} onPick={setPeriod}/>
     </div>
     <div className="gr-toolbar">
       <SlideGroup className="segmented" label="Not durumu filtresi" dep={filter}>
@@ -370,7 +394,14 @@ function Grades({s}:{s:Snapshot}) {
         <button type="button" className={filter==='published'?'selected':''} onClick={() => setFilter('published')}>Açıklanan {published.length}</button>
         <button type="button" className={filter==='pending'?'selected':''} onClick={() => setFilter('pending')}>Bekleyen {pending.length}</button>
       </SlideGroup>
-      <label className="gr-order">Sırala <Dropdown value={order} onChange={e=>{setOrder(e.target.value as typeof order);col.reset()}} aria-label="Sıralama"><option value="name">Ders adı</option><option value="score">Başarı notu (yüksekten)</option><option value="date">Açıklanma tarihi</option></Dropdown></label>
+      <div className="gr-controls">
+        {s.hasCap && <div className="program-picker">
+          <Dropdown value={program} aria-label="Not programı seç" onChange={e=>{setProgram(e.target.value as typeof program);setFilter('all')}}>
+            <option value="normal">Normal</option><option value="cap">ÇAP</option>
+          </Dropdown>
+        </div>}
+        <div className="gr-order">Sırala <Dropdown value={order} onChange={e=>{setOrder(e.target.value as typeof order);col.reset()}} aria-label="Sıralama"><option value="name">Ders adı</option><option value="score">Başarı notu (yüksekten)</option><option value="date">Açıklanma tarihi</option></Dropdown></div>
+      </div>
     </div>
     <div className="gr-list">
       <SortHead className="gr-head" toggle={col.toggle} arrow={col.arrow} cells={[null,['course','Ders'],['midterm','Yıl içi'],['final','Final'],['score','Başarı'],['letter','Harf']]}/>
@@ -384,7 +415,7 @@ function Grades({s}:{s:Snapshot}) {
           <div className={`gr-total ${g.score!==null&&g.score<50?'bad':''}`}>{g.score!==null?g.score:'—'}</div>
           <div className="gr-letter">{g.letter?<span className="gr-badge">{g.letter}</span>:<span className="gr-none">—</span>}</div>
         </div>})}
-      {visible.length===0&&<Empty text="Bu filtrede ders bulunmuyor."/>}
+      {visible.length===0&&<Empty text={cap && !grades.length ? "Bu dönem için ÇAP notu bulunmuyor." : "Bu filtrede ders bulunmuyor."}/>}
     </div>
     <Disclaimer demo="Ortalama yalnızca yayımlanmış örnek harf notları ve ders kredileriyle hesaplanır. Resmî not belgesi değildir." real="Ortalama yalnızca yayımlanmış harf notları ve ders kredileriyle hesaplanır. Resmî not belgesi değildir."/>
   </div>
@@ -489,7 +520,7 @@ function Exams({s}:{s:Snapshot}) {
   const course=focus?courseFor(s,focus.courseId):undefined
   const passed=focus?dayDiff(focus.date)<0:false
   return <div className="xm-page">
-    <Heading eyebrow="" title="Sınavlar" action={<Dropdown value={period} onChange={e=>setPeriod(e.target.value)} aria-label="Dönem seç">{s.periods.map(p=><option key={p.id} value={p.id}>{p.label}</option>)}</Dropdown>}/>
+    <Heading eyebrow="" title="Sınavlar" action={<Dropdown value={period} onChange={e=>setPeriod(e.target.value)} aria-label="Dönem seç">{s.periods.filter(p=>!p.isCap).map(p=><option key={p.id} value={p.id}>{p.label}</option>)}</Dropdown>}/>
     {!focus?<Empty text="Bu dönem için sınav girilmemiş."/>:<>
     <section className="xm-stage" key={focus.id}>
       <div className="xm-focus">
@@ -535,7 +566,7 @@ function Profile({s}:{s:Snapshot}) {
     </section>
   </div>
 }
-function Empty({text}:{text:string}) {return <div className="empty-inline">{text}</div>}
+function Empty({text,icon}:{text:string,icon?:ReactNode}) {return <div className="empty-inline">{icon}{text}</div>}
 
 // Tanıtım sayfasındaki önizleme: gerçek sayfalar, örnek veriyle, giriş gerektirmez. Üst sayfa postMessage ile sayfa değiştirir.
 export function RealViews({ data,partial=false }: { data: ObsBundle,partial?:boolean }) {
