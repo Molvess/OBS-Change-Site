@@ -15,13 +15,17 @@ export class ObsError extends Error {
   constructor(public code: 'login_failed'|'verification_required'|'session_expired'|'unexpected_page'|'obs_unavailable', public stage?:string) { super(code) }
 }
 
+const CAPTCHA_SELECTOR = 'input[name*="captcha" i],iframe[src*="captcha" i],.g-recaptcha,.cf-turnstile'
+const STEP_UP_SELECTOR = 'input[name*="YeniSifre" i],input[name*="DogrulamaKod" i],input[name*="SmsKod" i],input[name*="Otp" i]'
+const STUDENT_PANEL = /Öğrenci Web|Güvenli çıkış|Güvenli Çıkış/i
+
 export function loginFields(html: string, url: string, username: string, password: string) {
   const $ = load(html)
   const form = $('input[name="txtPassword"]').closest('form')
   if (!form.length || !$('input[name="txtLogin"]').length) throw new ObsError('unexpected_page')
   const action = new URL(form.attr('action') || url,url)
   if (action.origin !== OBS || action.username || action.password || action.hash) throw new ObsError('unexpected_page')
-  if ($('input[name*="captcha" i],iframe[src*="captcha" i],.g-recaptcha').length) throw new ObsError('verification_required')
+  if ($(CAPTCHA_SELECTOR).length) throw new ObsError('verification_required')
   const fields = new URLSearchParams()
   form.find('input[type="hidden"][name]').each((_,node) => { fields.append($(node).attr('name')!, $(node).attr('value') || '') })
   if (!fields.has('__VIEWSTATE') || !fields.has('__EVENTVALIDATION')) throw new ObsError('unexpected_page')
@@ -80,18 +84,26 @@ export class ObsClient {
     try { result=await this.page(action,fields) }
     finally { fields.delete('txtPassword') }
     const $=load(result.html)
-    if ($('input[name="captcha" i],iframe[src*="captcha" i],.g-recaptcha').length) throw new ObsError('verification_required','login_response')
-    if ($('input[name="txtPassword"]').length || new URL(result.url).pathname.toLowerCase().includes('login.aspx')) {
+    if ($(CAPTCHA_SELECTOR).length || $(STEP_UP_SELECTOR).length) throw new ObsError('verification_required','login_response')
+    const resultPath = new URL(result.url).pathname.toLowerCase().replace(/\/+$/,'')
+    if ($('input[name="txtPassword"]').length || resultPath.includes('login.aspx')) {
       // Some Web Forms handlers emit a script redirect instead of HTTP Location.
       // Confirm the session with a read-only dashboard GET; never repeat the password POST.
       this.phase='dashboard_check'
       const dashboard=await this.page(`${OBS}/dashboard.aspx`)
       const dashboardForm=load(dashboard.html)
-      if(new URL(dashboard.url).pathname.toLowerCase()==='/dashboard.aspx'&&!dashboardForm('input[name="txtPassword"]').length&&/Öğrenci Web|Güvenli çıkış|Güvenli Çıkış/i.test(dashboardForm.text()))return dashboard
+      const dashboardPath=new URL(dashboard.url).pathname.toLowerCase().replace(/\/+$/,'')
+      if(!dashboardPath.includes('login.aspx')&&!dashboardForm('input[name="txtPassword"]').length&&!dashboardForm(CAPTCHA_SELECTOR).length&&!dashboardForm(STEP_UP_SELECTOR).length&&STUDENT_PANEL.test(dashboardForm.text()))return dashboard
       throw new ObsError('login_failed','credentials_rejected')
     }
-    if (new URL(result.url).pathname.toLowerCase() !== '/dashboard.aspx') throw new ObsError('verification_required','login_destination')
-    return result
+    if (resultPath === '/dashboard.aspx' || STUDENT_PANEL.test($.text())) return result
+    // OBS may redirect authenticated students to an announcement, survey or landing page first.
+    this.phase='dashboard_check'
+    const dashboard=await this.page(`${OBS}/dashboard.aspx`)
+    const dashboardForm=load(dashboard.html)
+    const dashboardPath=new URL(dashboard.url).pathname.toLowerCase().replace(/\/+$/,'')
+    if (!dashboardPath.includes('login.aspx') && !dashboardForm('input[name="txtPassword"]').length && !dashboardForm(CAPTCHA_SELECTOR).length && !dashboardForm(STEP_UP_SELECTOR).length && STUDENT_PANEL.test(dashboardForm.text())) return dashboard
+    throw new ObsError('verification_required','login_destination')
   }
   async academicPage(path: string) {
     this.phase='academic_read'
