@@ -3,14 +3,15 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 import { ObsClient, ObsError } from './obsClient'
 import { parseAttendance } from './obsParser'
 import { readProgramPage } from './programListing'
+import { API_CSP, clientIp, isTrustedOriginMutation, securityHeaders } from './security'
 import { bundleSchema, type ObsBundle } from '../src/obs'
 
 type Result={data:ObsBundle,warnings:string[],fetchedAt:string}
 type Session={client:ObsClient,created:number,expires:number,result?:Result,pending?:Promise<Result>,overview?:Promise<Result|null>,closed?:boolean}
 const hash=(value:string)=>createHash('sha256').update(value).digest('hex')
 const name='modernobs_obs_session'
-const ttl=20*60_000, absolute=2*60*60_000
-function json(res:ServerResponse,status:number,value:unknown){res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer'});res.end(JSON.stringify(value))}
+const ttl=20*60_000, absolute=2*60*60_000, attemptWindow=10*60_000, maxAccountFailures=5, maxGlobalAccountFailures=8, maxIpFailures=15, maxAttemptKeys=10_000
+function sendJson(res:ServerResponse,status:number,value:unknown,secure:boolean){res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store',...securityHeaders(secure,API_CSP)});res.end(JSON.stringify(value))}
 async function credentials(req:IncomingMessage) {
   if(req.headers['content-type']?.split(';')[0]!=='application/json')throw new Error('bad_request')
   let bytes=0;const chunks:Buffer[]=[]
@@ -23,11 +24,20 @@ async function credentials(req:IncomingMessage) {
   return {username,password:body.password as string}
 }
 
-export function createObsRoutes(origin:string,secure:boolean,clientFactory=()=>new ObsClient()) {
+export function createObsRoutes(origin:string,secure:boolean,clientFactory=()=>new ObsClient(),trustProxy=secure||process.env.TRUST_PROXY==='1') {
   const sessions=new Map<string,Session>()
   const attempts=new Map<string,{count:number,expires:number}>()
   let inFlight=0
   const flags=`Path=/api; HttpOnly; SameSite=Strict${secure?'; Secure':''}`
+  const json=(res:ServerResponse,status:number,value:unknown)=>sendJson(res,status,value,secure)
+  const recordFailure=(key:string)=>{
+    if(!attempts.has(key)&&attempts.size>=maxAttemptKeys){
+      prune()
+      if(attempts.size>=maxAttemptKeys){const oldest=attempts.keys().next().value;if(oldest)attempts.delete(oldest)}
+    }
+    const prev=attempts.get(key)
+    attempts.set(key,{count:(prev?.count||0)+1,expires:prev?.expires||Date.now()+attemptWindow})
+  }
   const tokenFor=(req:IncomingMessage)=>req.headers.cookie?.split(';').map(x=>x.trim()).find(x=>x.startsWith(name+'='))?.slice(name.length+1)
   const remove=(key:string)=>{const s=sessions.get(key);sessions.delete(key);if(s){s.closed=true;void s.client.clear()}}
   const prune=()=>{const now=Date.now();for(const [key,s]of sessions)if(s.expires<=now||s.created+absolute<=now)remove(key);for(const [key,a]of attempts)if(a.expires<=now)attempts.delete(key)}
@@ -80,20 +90,23 @@ export function createObsRoutes(origin:string,secure:boolean,clientFactory=()=>n
     if(!path.startsWith('/api/obs/'))return false
     prune()
     if((path==='/api/obs/login'&&req.method==='POST')||(path==='/api/obs/session'&&req.method==='DELETE')){
-      if(req.headers.origin!==origin){json(res,403,{error:'origin_not_allowed'});return true}
+      if(!isTrustedOriginMutation(req,origin)){json(res,403,{error:'origin_not_allowed'});return true}
       if(path==='/api/obs/session'){
         const token=tokenFor(req);if(token)remove(hash(token))
         res.setHeader('Set-Cookie',`${name}=; ${flags}; Max-Age=0`);json(res,200,{authenticated:false,mode:'obs'});return true
       }
-      const ip=req.socket.remoteAddress||'local'
-      const key=hash(ip),limit=attempts.get(key)
-      if((limit&&limit.count>=5)||inFlight>=3||sessions.size>=100){res.setHeader('Retry-After','600');json(res,429,{error:'login_rate_limited'});return true}
-      attempts.set(key,{count:(limit?.count||0)+1,expires:limit?.expires||Date.now()+600_000})
+      const ip=clientIp(req,trustProxy),ipKey=hash('ip:'+ip),ipLimit=attempts.get(ipKey)
+      if((ipLimit&&ipLimit.count>=maxIpFailures)||inFlight>=3||sessions.size>=100){res.setHeader('Retry-After','600');json(res,429,{error:'login_rate_limited'});return true}
       let input:{username:string,password:string}
-      try{input=await credentials(req)}catch{json(res,400,{error:'bad_request'});return true}
+      try{input=await credentials(req)}catch{recordFailure(ipKey);json(res,400,{error:'bad_request'});return true}
+      const account=input.username.toLowerCase()
+      const accountKey=hash('acct:'+ip+':'+account),globalAccountKey=hash('user:'+account)
+      const accountLimit=attempts.get(accountKey),globalLimit=attempts.get(globalAccountKey)
+      if((accountLimit&&accountLimit.count>=maxAccountFailures)||(globalLimit&&globalLimit.count>=maxGlobalAccountFailures)){input.password='';res.setHeader('Retry-After','600');json(res,429,{error:'login_rate_limited'});return true}
       const client=clientFactory();inFlight++
       try{
         await client.login(input.username,input.password)
+        attempts.delete(accountKey)
         const old=tokenFor(req);if(old)remove(hash(old))
         const token=randomBytes(32).toString('hex'),now=Date.now()
         const session:Session={client,created:now,expires:now+ttl}
@@ -104,7 +117,10 @@ export function createObsRoutes(origin:string,secure:boolean,clientFactory=()=>n
         }
         res.setHeader('Set-Cookie',`${name}=${token}; ${flags}; Max-Age=${absolute/1000}`)
         json(res,200,{authenticated:true,mode:'obs'})
-      }catch(error){await client.clear();const code=error instanceof ObsError?error.code:'obs_unavailable';json(res,code==='login_failed'?401:code==='verification_required'?409:502,{error:code,stage:error instanceof ObsError?error.stage:undefined})}
+      }catch(error){
+        recordFailure(accountKey);recordFailure(globalAccountKey);recordFailure(ipKey)
+        await client.clear();const code=error instanceof ObsError?error.code:'obs_unavailable';json(res,code==='login_failed'?401:code==='verification_required'?409:502,{error:code,stage:error instanceof ObsError?error.stage:undefined})
+      }
       finally{input.password='';inFlight--}
       return true
     }

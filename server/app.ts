@@ -6,6 +6,7 @@ import { extname, resolve, sep } from 'node:path'
 import { snapshotSchema, type AcademicProvider } from '../src/domain'
 import { getObsConnection } from './obsConnection'
 import { createObsRoutes } from './obsRoutes'
+import { API_CSP, APP_CSP, isTrustedOriginMutation, securityHeaders } from './security'
 
 const cookieName = 'modernobs_demo_session'
 const sessionLifetimeMs = 8 * 60 * 60 * 1000
@@ -18,12 +19,11 @@ const mimeTypes: Record<string, string> = {
 
 export type AppOptions = { provider: AcademicProvider; allowedOrigin: string; secureCookie?: boolean; staticDir?: string }
 
-function sendJson(res: ServerResponse, status: number, data: unknown) {
+function sendJson(res: ServerResponse, status: number, data: unknown, secure = false) {
   res.writeHead(status, {
     'Content-Type': 'application/json; charset=utf-8',
     'Cache-Control': 'no-store',
-    'X-Content-Type-Options': 'nosniff',
-    'Referrer-Policy': 'no-referrer'
+    ...securityHeaders(secure, API_CSP)
   })
   res.end(JSON.stringify(data))
 }
@@ -38,7 +38,8 @@ function sessionHash(token: string) { return createHash('sha256').update(token).
 export function createApp({ provider, allowedOrigin, secureCookie = false, staticDir }: AppOptions) {
   const obsRoutes = createObsRoutes(allowedOrigin,secureCookie)
   const sessions = new Map<string, number>()
-  const cookieFlags = `Path=/api; HttpOnly; SameSite=Lax${secureCookie ? '; Secure' : ''}`
+  const cookieFlags = `Path=/api; HttpOnly; SameSite=Strict${secureCookie ? '; Secure' : ''}`
+  const json = (res: ServerResponse, status: number, data: unknown) => sendJson(res, status, data, secureCookie)
 
   function hasSession(req: IncomingMessage): boolean {
     const token = readCookie(req)
@@ -51,12 +52,12 @@ export function createApp({ provider, allowedOrigin, secureCookie = false, stati
   }
 
   async function serveStatic(pathname: string, res: ServerResponse) {
-    if (!staticDir) return sendJson(res, 404, { error: 'not_found' })
+    if (!staticDir) return json(res, 404, { error: 'not_found' })
     let decoded: string
-    try { decoded = decodeURIComponent(pathname) } catch { return sendJson(res, 400, { error: 'bad_path' }) }
+    try { decoded = decodeURIComponent(pathname) } catch { return json(res, 400, { error: 'bad_path' }) }
     const root = resolve(staticDir)
     const file = resolve(root, `.${decoded}`)
-    if (file !== root && !file.startsWith(root + sep)) return sendJson(res, 403, { error: 'forbidden' })
+    if (file !== root && !file.startsWith(root + sep)) return json(res, 403, { error: 'forbidden' })
     let target = file
     try {
       if (!(await stat(file)).isFile()) target = resolve(root, 'index.html')
@@ -67,58 +68,61 @@ export function createApp({ provider, allowedOrigin, secureCookie = false, stati
       res.writeHead(200, {
         'Content-Type': mimeTypes[extname(target)] ?? 'application/octet-stream',
         'Cache-Control': target.endsWith('index.html') ? 'no-store' : 'public, max-age=3600',
-        'X-Content-Type-Options': 'nosniff',
-        'Referrer-Policy': 'no-referrer'
+        ...securityHeaders(secureCookie, APP_CSP)
       })
       createReadStream(target).pipe(res)
-    } catch { sendJson(res, 404, { error: 'not_found' }) }
+    } catch { json(res, 404, { error: 'not_found' }) }
   }
 
   const server = createServer(async (req, res) => {
     const pathname = new URL(req.url ?? '/', 'http://localhost').pathname
     if (await obsRoutes.handle(req,res,pathname)) return
     if (pathname.startsWith('/api/') && req.method && !['GET', 'POST', 'DELETE'].includes(req.method)) {
-      return sendJson(res, 405, { error: 'method_not_allowed' })
+      return json(res, 405, { error: 'method_not_allowed' })
     }
-    if (pathname === '/api/health' && req.method === 'GET') return sendJson(res, 200, { status: 'ok', provider: 'demo' })
-    if (pathname === '/api/session' && req.method === 'GET') return sendJson(res, 200, { authenticated: hasSession(req), mode: 'demo' })
+    if (pathname === '/api/health' && req.method === 'GET') return json(res, 200, { status: 'ok', provider: 'demo' })
+    if (pathname === '/api/session' && req.method === 'GET') return json(res, 200, { authenticated: hasSession(req), mode: 'demo' })
 
     if (pathname === '/api/integrations/obs' && req.method === 'GET') {
-      if (!hasSession(req)) return sendJson(res, 401, { error: 'not_authenticated' })
-      return sendJson(res, 200, await getObsConnection())
+      if (!hasSession(req)) return json(res, 401, { error: 'not_authenticated' })
+      return json(res, 200, await getObsConnection())
     }
 
     if ((pathname === '/api/session/demo' && req.method === 'POST') || (pathname === '/api/session' && req.method === 'DELETE')) {
-      if (req.headers.origin !== allowedOrigin) return sendJson(res, 403, { error: 'origin_not_allowed' })
+      if (!isTrustedOriginMutation(req, allowedOrigin)) return json(res, 403, { error: 'origin_not_allowed' })
       if (pathname === '/api/session/demo') {
         const now = Date.now()
         for (const [key, expiry] of sessions) if (expiry <= now) sessions.delete(key)
-        if (sessions.size >= 5000) return sendJson(res, 429, { error: 'session_limit' })
+        if (sessions.size >= 5000) return json(res, 429, { error: 'session_limit' })
         const token = randomBytes(32).toString('hex')
         sessions.set(sessionHash(token), now + sessionLifetimeMs)
         res.setHeader('Set-Cookie', `${cookieName}=${token}; ${cookieFlags}; Max-Age=${sessionLifetimeMs / 1000}`)
-        return sendJson(res, 200, { authenticated: true, mode: 'demo' })
+        return json(res, 200, { authenticated: true, mode: 'demo' })
       }
       const token = readCookie(req)
       if (token) sessions.delete(sessionHash(token))
       res.setHeader('Set-Cookie', `${cookieName}=; ${cookieFlags}; Max-Age=0`)
-      return sendJson(res, 200, { authenticated: false, mode: 'demo' })
+      return json(res, 200, { authenticated: false, mode: 'demo' })
     }
 
     if (pathname === '/api/snapshot' && req.method === 'GET') {
-      if (!hasSession(req)) return sendJson(res, 401, { error: 'not_authenticated' })
+      if (!hasSession(req)) return json(res, 401, { error: 'not_authenticated' })
       try {
         const snapshot = snapshotSchema.parse(await provider.getSnapshot())
-        return sendJson(res, 200, { source: 'demo', fetchedAt: new Date().toISOString(), snapshot })
+        return json(res, 200, { source: 'demo', fetchedAt: new Date().toISOString(), snapshot })
       } catch {
         console.error('Academic provider failed')
-        return sendJson(res, 503, { error: 'data_unavailable' })
+        return json(res, 503, { error: 'data_unavailable' })
       }
     }
-    if (pathname.startsWith('/api/')) return sendJson(res, 404, { error: 'not_found' })
-    if (req.method !== 'GET') return sendJson(res, 405, { error: 'method_not_allowed' })
+    if (pathname.startsWith('/api/')) return json(res, 404, { error: 'not_found' })
+    if (req.method !== 'GET') return json(res, 405, { error: 'method_not_allowed' })
     return serveStatic(pathname, res)
   })
+  server.headersTimeout = 10_000
+  server.requestTimeout = 25_000
+  server.keepAliveTimeout = 5_000
+  server.maxHeadersCount = 64
   server.once('close',obsRoutes.dispose)
   return server
 }

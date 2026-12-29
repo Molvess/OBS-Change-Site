@@ -27,7 +27,12 @@ describe('backend demo session', () => {
     expect(login.status).toBe(200)
     const cookie = login.headers.get('set-cookie')
     expect(cookie).toContain('HttpOnly')
-    expect(cookie).toContain('SameSite=Lax')
+    expect(cookie).toContain('SameSite=Strict')
+    expect(login.headers.get('content-security-policy')).toContain("default-src 'none'")
+    expect(login.headers.get('x-frame-options')).toBe('SAMEORIGIN')
+    expect(login.headers.get('x-content-type-options')).toBe('nosniff')
+    expect(login.headers.get('permissions-policy')).toContain('camera=()')
+    expect(login.headers.get('cross-origin-opener-policy')).toBe('same-origin')
     const snapshot = await fetch(`${base}/api/snapshot`, { headers: { Cookie: cookie!.split(';')[0] } })
     expect(snapshot.status).toBe(200)
     expect((await snapshot.json()).snapshot.student.studentNo).toBe('DEMO-2026-041')
@@ -37,10 +42,19 @@ describe('backend demo session', () => {
     expect(afterLogout.status).toBe(401)
   })
 
-  it('rejects cross-origin session creation', async () => {
+  it('rejects cross-origin and cross-site Fetch Metadata session creation', async () => {
     const base = await baseUrl()
     const response = await fetch(`${base}/api/session/demo`, { method: 'POST', headers: { Origin: 'https://unexpected.example' } })
     expect(response.status).toBe(403)
     expect(response.headers.get('set-cookie')).toBeNull()
+
+    const crossSiteFetch = await fetch(`${base}/api/session/demo`, {
+      method: 'POST',
+      headers: { Origin: origin, 'Sec-Fetch-Site': 'cross-site' }
+    })
+    expect(crossSiteFetch.status).toBe(403)
+    expect(crossSiteFetch.headers.get('set-cookie')).toBeNull()
+    expect(server?.headersTimeout).toBe(10_000)
+    expect(server?.requestTimeout).toBe(25_000)
   })
 })

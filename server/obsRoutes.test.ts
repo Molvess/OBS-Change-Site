@@ -3,6 +3,7 @@ import {createServer,type Server}from 'node:http'
 import type {AddressInfo}from 'node:net'
 import {createObsRoutes}from './obsRoutes'
 import {ObsClient,ObsError}from './obsClient'
+import {clientIp}from './security'
 const origin='http://127.0.0.1:5173'
 let server:Server|undefined
 afterEach(async()=>{vi.useRealTimers();if(server)await new Promise<void>(r=>server!.close(()=>r()));server=undefined})
@@ -79,5 +80,27 @@ describe('OBS session HTTP boundary',()=>{
   const {base,clients}=await setup(true)
   for(let i=0;i<5;i++)expect((await login(base)).status).toBe(401)
   expect((await login(base)).status).toBe(429);expect(clients).toHaveLength(5)
+ })
+ it('does not lock out legitimate logins sharing a reverse proxy IP',async()=>{
+  const {base}=await setup(false)
+  for(let i=0;i<8;i++){
+   const res=await fetch(base+'/api/obs/login',{method:'POST',headers:{Origin:origin,'Content-Type':'application/json'},body:JSON.stringify({username:String(10000000000+i),password:'valid'})})
+   expect(res.status).toBe(200)
+  }
+ })
+ it('isolates per-account lockouts on a shared IP and blocks cross-site Fetch Metadata',async()=>{
+  const {base}=await setup(true)
+  for(let i=0;i<5;i++)expect((await login(base)).status).toBe(401)
+  expect((await login(base)).status).toBe(429)
+  const otherAccount=await fetch(base+'/api/obs/login',{method:'POST',headers:{Origin:origin,'Content-Type':'application/json'},body:JSON.stringify({username:'11111111111',password:'wrong'})})
+  expect(otherAccount.status).toBe(401)
+  const crossSite=await fetch(base+'/api/obs/login',{method:'POST',headers:{Origin:origin,'Sec-Fetch-Site':'cross-site','Content-Type':'application/json'},body:JSON.stringify({username:'99999999999',password:'valid'})})
+  expect(crossSite.status).toBe(403)
+ })
+ it('reads proxy client IP from the trusted right side of X-Forwarded-For',()=>{
+  const req=(xff?:string)=>({headers:xff?{'x-forwarded-for':xff}:{},socket:{remoteAddress:'10.0.0.5'}} as never)
+  expect(clientIp(req('1.1.1.1, 198.51.100.7, 203.0.113.9'),true)).toBe('198.51.100.7')
+  expect(clientIp(req('198.51.100.7'),true)).toBe('198.51.100.7')
+  expect(clientIp(req('1.1.1.1, 198.51.100.7'),false)).toBe('10.0.0.5')
  })
 })
