@@ -6,10 +6,11 @@ export const meetingSchema = z.object({ program: z.enum(['normal','cap','shared'
 export const attendanceSchema = z.object({ courseId: z.string(), missed: z.number().min(0), allowed: z.number().min(0), total: z.number().min(0), records: z.array(z.object({ date: z.string(), hours: z.number(), note: z.string() })) })
 export const gradeSchema = z.object({ courseId: z.string(), periodId: z.string(), score: z.number().min(0).max(100).nullable(), letter: z.string().nullable(), points: z.number().min(0).max(4).nullable(), publishedAt: z.string().nullable(), inTermScore: z.number().min(0).max(100).nullable().optional(), midterm: z.number().min(0).max(100).nullable().optional(), activities: z.array(z.object({ label: z.string(), score: z.number().min(0).max(100).nullable() })).optional(), final: z.number().min(0).max(100).nullable().optional() })
 export const examSchema = z.object({ id: z.string(), courseId: z.string(), periodId: z.string().optional(), title: z.string(), date: z.string(), start: z.string(), end: z.string(), location: z.string().nullable() })
+export const announcementSchema = z.object({ id: z.string(), title: z.string(), body: z.string(), date: z.string(), important: z.boolean(), url: z.string().optional() })
 export const snapshotSchema = z.object({
   student: z.object({ name: z.string(), initials: z.string(), studentNo: z.string(), program: z.string(), school: z.string(), level: z.string(), status: z.string(), admission: z.string() }),
   hasCap: z.boolean().optional(), periods: z.array(periodSchema), activePeriodId: z.string(), courses: z.array(courseSchema), meetings: z.array(meetingSchema), attendance: z.array(attendanceSchema), grades: z.array(gradeSchema), exams: z.array(examSchema),
-  announcements: z.array(z.object({ id: z.string(), title: z.string(), body: z.string(), date: z.string(), important: z.boolean() }))
+  announcements: z.array(announcementSchema)
 })
 export type Snapshot = z.infer<typeof snapshotSchema>
 export type Course = z.infer<typeof courseSchema>

@@ -22,15 +22,23 @@ const EASE_CLOSE = 'cubic-bezier(.6,0,.25,1)'
  * Giriş mantığı eski formla aynıdır (startObsSession); burada yalnızca arayüz vardır.
  */
 type LoginFieldProps = {
-  id: string; label: string
+  id: string; label: string; delay?: number
   inputRef?: RefObject<HTMLInputElement | null>; onTyped?: () => void; extra?: React.ReactNode; suggest?: string
 } & Omit<React.InputHTMLAttributes<HTMLInputElement>, 'id' | 'onInput'>
 
-function LoginField({ id, label, inputRef, onTyped, extra, suggest, ...rest }: LoginFieldProps) {
+function LoginField({ id, label, delay, inputRef, onTyped, extra, suggest, ...rest }: LoginFieldProps) {
   const local = useRef<HTMLInputElement>(null)
+  const glow = useRef<HTMLSpanElement>(null)
   const ref = inputRef ?? local
   const [offer, setOffer] = useState(false)
   const updateOffer = (input: HTMLInputElement) => setOffer(!!suggest && /^\d{8,}$/.test(input.value))
+  const pulse = () => {
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches || document.documentElement.dataset.motion === 'reduce') return
+    glow.current?.animate(
+      [{ opacity: .9, transform: 'scale(.992)' }, { opacity: 0, transform: 'scale(1)' }],
+      { duration: 240, easing: 'cubic-bezier(.2,.8,.2,1)' }
+    )
+  }
   const complete = () => {
     const el = ref.current
     if (!el || !suggest) return
@@ -39,11 +47,12 @@ function LoginField({ id, label, inputRef, onTyped, extra, suggest, ...rest }: L
     el.focus()
   }
   return (
-    <div className="lp-sh-fld">
+    <div className={`lp-sh-fld${delay === undefined ? '' : ' lp-sh-i'}`} style={delay === undefined ? undefined : ({ '--i': delay } as React.CSSProperties)}>
       <input id={id} ref={ref} placeholder=" " {...rest}
-        onInput={event => { event.currentTarget.removeAttribute('aria-invalid'); updateOffer(event.currentTarget); onTyped?.() }}
+        onInput={event => { event.currentTarget.removeAttribute('aria-invalid'); updateOffer(event.currentTarget); pulse(); onTyped?.() }}
         onFocus={event => updateOffer(event.currentTarget)} onBlur={() => setOffer(false)}/>
       <label htmlFor={id}>{label}</label>
+      <span className="lp-sh-glow" ref={glow} aria-hidden="true"/>
       {offer && <button type="button" className="lp-sh-suggest" tabIndex={-1} onMouseDown={event => { event.preventDefault(); complete() }}>{suggest}</button>}
       {extra}
     </div>
@@ -96,6 +105,7 @@ export function LoginSheet({ islandRef, onObs, onDemo, demoBusy, onClose }: Prop
 
     if (!isl || reduced()) {
       setReveal(true)
+      ;(first.current ?? sheet.current?.querySelector<HTMLInputElement>('input'))?.focus({ preventScroll: true })
       return () => { body.style.overflow = prevOverflow; body.style.paddingRight = prevPad }
     }
     const from = isl.getBoundingClientRect()
@@ -235,8 +245,8 @@ export function LoginSheet({ islandRef, onObs, onDemo, demoBusy, onClose }: Prop
           <h2 className="lp-sh-i" style={{ '--i': 1 } as React.CSSProperties}>Hoş geldin.</h2>
           <p className="lp-sh-sub lp-sh-i" style={{ '--i': 2 } as React.CSSProperties}>Öğrenci hesabınla OBS’ye bağlan.</p>
           <form noValidate onSubmit={event => void submit(event)} className="lp-sh-form">
-            <LoginField id="lp-user" label="Öğrenci numarası veya e-posta" suggest="@ogr.bozok.edu.tr" inputRef={first} onTyped={clearInvalid} name="username" autoComplete="username" required maxLength={80} disabled={busy}/>
-            <LoginField id="lp-pass" label="Merkezi hesap parolası" onTyped={clearInvalid} name="password" type={showPassword ? 'text' : 'password'} autoComplete="current-password" required maxLength={256} disabled={busy}
+            <LoginField id="lp-user" label="Öğrenci numarası veya e-posta" suggest="@ogr.bozok.edu.tr" delay={3} inputRef={first} onTyped={clearInvalid} name="username" autoComplete="username" required maxLength={80} disabled={busy}/>
+            <LoginField id="lp-pass" label="Merkezi hesap parolası" delay={4} onTyped={clearInvalid} name="password" type={showPassword ? 'text' : 'password'} autoComplete="current-password" required maxLength={256} disabled={busy}
               extra={<button type="button" className="lp-sh-eye" onClick={() => setShowPassword(v => !v)} aria-label={showPassword ? 'Parolayı gizle' : 'Parolayı göster'}>{showPassword ? <EyeOff size={18}/> : <Eye size={18}/>}</button>}/>
             {error && <p className="lp-sh-error" role="alert">{error}</p>}
             <button type="submit" className="lp-sh-go lp-sh-i" style={{ '--i': 5 } as React.CSSProperties} disabled={busy || demoBusy} data-busy={busy || undefined}>{busy ? 'OBS hesabın doğrulanıyor…' : <>OBS hesabımla bağlan <ArrowRight size={17}/></>}</button>

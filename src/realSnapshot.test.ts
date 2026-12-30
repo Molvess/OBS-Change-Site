@@ -61,4 +61,34 @@ describe('live OBS view mapping', () => {
     expect(result.attendanceUnknown).toBe(true)
     expect(result.student.school).toBe('Okul')
   })
+  it('passes department announcements and unit fallback into the snapshot and defaults to empty announcements', () => {
+    const withAnnouncements = realSnapshot({
+      unit: 'Boğazlıyan Meslek Yüksekokulu / Bilgisayar Programcılığı',
+      announcements: [
+        {
+          id: 'bozok-59890',
+          title: '2026-2027 Güz Dönemi Final Sınav Tarihleri',
+          body: 'Bilgisayar Programcılığı',
+          date: '2026-12-15',
+          important: true,
+          url: 'https://bozok.edu.tr/okul/bogazliyan-myo/bolum/bmyobtb/duyuru/final_2026_g%C3%BCz/59890',
+        },
+      ],
+    })
+    expect(withAnnouncements.student.program).toBe('Boğazlıyan Meslek Yüksekokulu / Bilgisayar Programcılığı')
+    expect(withAnnouncements.student.school).toBe('Boğazlıyan Meslek Yüksekokulu')
+    expect(withAnnouncements.announcements).toEqual([
+      {
+        id: 'bozok-59890',
+        title: '2026-2027 Güz Dönemi Final Sınav Tarihleri',
+        body: 'Bilgisayar Programcılığı',
+        date: '2026-12-15',
+        important: true,
+        url: 'https://bozok.edu.tr/okul/bogazliyan-myo/bolum/bmyobtb/duyuru/final_2026_g%C3%BCz/59890',
+      },
+    ])
+
+    const emptyFallback = realSnapshot({})
+    expect(emptyFallback.announcements).toEqual([])
+  })
 })

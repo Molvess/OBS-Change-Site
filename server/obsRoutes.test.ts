@@ -1,13 +1,14 @@
 import {afterEach,describe,it,expect,vi}from 'vitest'
 import {createServer,type Server}from 'node:http'
 import type {AddressInfo}from 'node:net'
+import {createAnnouncementService,type AnnouncementService}from './announcements'
 import {createObsRoutes}from './obsRoutes'
 import {ObsClient,ObsError}from './obsClient'
 import {clientIp}from './security'
 const origin='http://127.0.0.1:5173'
 let server:Server|undefined
 afterEach(async()=>{vi.useRealTimers();if(server)await new Promise<void>(r=>server!.close(()=>r()));server=undefined})
-async function setup(fail=false, beforeRead?:(path:string)=>Promise<string|void>){
+async function setup(fail=false, beforeRead?:(path:string)=>Promise<string|void>, announcements?:AnnouncementService){
  const clients:ObsClient[]=[]
  const handler=createObsRoutes(origin,false,()=>{
   const client=new ObsClient()
@@ -20,7 +21,7 @@ async function setup(fail=false, beforeRead?:(path:string)=>Promise<string|void>
   })
   client.listedAttendance=vi.fn(async()=>client.academicPage('/Ogrenci/Ogr0123/Default.aspx'))
   clients.push(client);return client
- })
+ },false,announcements)
  server=createServer(async(req,res)=>{await handler.handle(req,res,new URL(req.url||'/','http://localhost').pathname)})
  server.once('close',handler.dispose)
  await new Promise<void>(r=>server!.listen(0,'127.0.0.1',r))
@@ -42,7 +43,7 @@ describe('OBS session HTTP boundary',()=>{
   }finally{release()}
   const full=await fetch(base+'/api/obs/data',{headers:{Cookie}})
   expect(await full.json()).toMatchObject({partial:false,data:{schedule:{},attendance:{courses:[]}}})
-  expect(clients[0].academicPage).toHaveBeenCalledTimes(4)
+  expect(clients[0].academicPage).toHaveBeenCalledTimes(5)
  })
  it('overlaps two reads at login and shares the work with the panel',async()=>{
   let release!:()=>void
@@ -52,7 +53,7 @@ describe('OBS session HTTP boundary',()=>{
   try{expect(clients[0].academicPage).toHaveBeenCalledTimes(2)}finally{release()}
   const data=await fetch(base+'/api/obs/data',{headers:{Cookie:res.headers.get('set-cookie')!.split(';')[0]}})
   expect(data.status).toBe(200)
-  expect(clients[0].academicPage).toHaveBeenCalledTimes(4)
+  expect(clients[0].academicPage).toHaveBeenCalledTimes(5)
  })
  it('rejects forged origins and never starts an upstream login',async()=>{const {base,clients}=await setup();expect((await login(base,'https://unexpected.example')).status).toBe(403);expect(clients).toHaveLength(0)})
  it('keeps users separate, rotates cookies, caches data and revokes logout',async()=>{
@@ -65,10 +66,39 @@ describe('OBS session HTTP boundary',()=>{
   expect(data.status).toBe(200);expect(data.headers.get('cache-control')).toBe('no-store')
   expect(await data.json()).toMatchObject({source:'obs',data:{attendance:{courses:[]}},warnings:['transcript','grades','schedule']})
   await fetch(base+'/api/obs/data',{headers:{Cookie:ca}})
-  expect(clients[0].academicPage).toHaveBeenCalledTimes(4);expect(clients[1].academicPage).not.toHaveBeenCalled()
+  expect(clients[0].academicPage).toHaveBeenCalledTimes(5);expect(clients[1].academicPage).not.toHaveBeenCalled()
   await fetch(base+'/api/obs/session',{method:'DELETE',headers:{Origin:origin,Cookie:ca}})
   expect(clients[0].clear).toHaveBeenCalled();expect((await fetch(base+'/api/obs/data',{headers:{Cookie:ca}})).status).toBe(401)
   expect(await(await fetch(base+'/api/obs/session',{headers:{Cookie:cb}})).json()).toMatchObject({authenticated:true})
+ })
+ it('loads department announcements from Ogr0225 Birim and degrades gracefully when bozok.edu.tr fails',async()=>{
+  let failAnnouncements=false
+  const bozokFetch=vi.fn(async(url:string)=>{
+   if(failAnnouncements)throw new Error('upstream_down')
+   expect(url).toBe('https://bozok.edu.tr/okul/bogazliyan-myo/bolum/bmyobtb/duyurular')
+   return new Response('<table id="ContentPlaceHolder1_grdduyurular"><tr><th>Tarih</th><th>Başlık</th></tr><tr><td><span id="lbltarih_0">15.12.2026</span></td><td><a href="/okul/bogazliyan-myo/bolum/bmyobtb/duyuru/final/59890">Final Sınav Takvimi</a></td></tr></table>',{status:200,headers:{'Content-Type':'text/html; charset=utf-8'}})
+  })
+  const svc=createAnnouncementService({transport:bozokFetch as unknown as typeof fetch})
+  const {base}=await setup(false,async path=>{
+   if(path.includes('Ogr0225'))return '<table><tr><td>Birim</td><td>:</td><td>Boğazlıyan Meslek Yüksekokulu / Bilgisayar Programcılığı</td></tr></table>'
+  },svc)
+  const cookie=(await login(base)).headers.get('set-cookie')!.split(';')[0]
+  const okRes=await fetch(base+'/api/obs/data',{headers:{Cookie:cookie}})
+  expect(okRes.status).toBe(200)
+  expect(await okRes.json()).toMatchObject({
+   data:{
+    unit:'Boğazlıyan Meslek Yüksekokulu / Bilgisayar Programcılığı',
+    announcements:[{id:'bozok-59890',title:'Final Sınav Takvimi',body:'Bilgisayar Programcılığı',date:'2026-12-15',important:true,url:'https://bozok.edu.tr/okul/bogazliyan-myo/bolum/bmyobtb/duyuru/final/59890'}]
+   }
+  })
+
+  // Second user when bozok.edu.tr is cold and down still gets 200 with empty announcements
+  svc.clearCache()
+  failAnnouncements=true
+  const cookie2=(await login(base)).headers.get('set-cookie')!.split(';')[0]
+  const degraded=await fetch(base+'/api/obs/data',{headers:{Cookie:cookie2}})
+  expect(degraded.status).toBe(200)
+  expect(await degraded.json()).toMatchObject({data:{announcements:[]}})
  })
  it('expires the local session without retaining a password',async()=>{
   const {base,clients}=await setup(),res=await login(base),cookie=res.headers.get('set-cookie')!.split(';')[0]

@@ -51,17 +51,23 @@ export function createApp({ provider, allowedOrigin, secureCookie = false, stati
     return true
   }
 
-  async function serveStatic(pathname: string, res: ServerResponse) {
+  async function serveStatic(req: IncomingMessage, pathname: string, rawUrl: string, res: ServerResponse) {
     if (!staticDir) return json(res, 404, { error: 'not_found' })
     let decoded: string
     try { decoded = decodeURIComponent(pathname) } catch { return json(res, 400, { error: 'bad_path' }) }
     const root = resolve(staticDir)
     const file = resolve(root, `.${decoded}`)
     if (file !== root && !file.startsWith(root + sep)) return json(res, 403, { error: 'forbidden' })
-    let target = file
-    try {
-      if (!(await stat(file)).isFile()) target = resolve(root, 'index.html')
-    } catch { target = resolve(root, 'index.html') }
+    let isStaticFile = false
+    try { isStaticFile = (await stat(file)).isFile() } catch { isStaticFile = false }
+    const authed = hasSession(req) || obsRoutes.hasSession(req)
+    const hasQuery = rawUrl.includes('?')
+    if (!isStaticFile && decoded !== '/onizleme-demo' && ((!authed && (decoded !== '/' || hasQuery)) || decoded === '/giris' || /\s/.test(decoded) || /\/{2,}/.test(decoded))) {
+      res.writeHead(302, { Location: '/', 'Cache-Control': 'no-store', ...securityHeaders(secureCookie, APP_CSP) })
+      res.end()
+      return
+    }
+    const target = isStaticFile ? file : resolve(root, 'index.html')
     try {
       const details = await stat(target)
       if (!details.isFile()) throw new Error('not file')
@@ -75,7 +81,8 @@ export function createApp({ provider, allowedOrigin, secureCookie = false, stati
   }
 
   const server = createServer(async (req, res) => {
-    const pathname = new URL(req.url ?? '/', 'http://localhost').pathname
+    const rawPath = (req.url ?? '/').split('?')[0] || '/'
+    const pathname = rawPath.startsWith('//') ? rawPath : new URL(req.url ?? '/', 'http://localhost').pathname
     if (await obsRoutes.handle(req,res,pathname)) return
     if (pathname.startsWith('/api/') && req.method && !['GET', 'POST', 'DELETE'].includes(req.method)) {
       return json(res, 405, { error: 'method_not_allowed' })
@@ -117,7 +124,7 @@ export function createApp({ provider, allowedOrigin, secureCookie = false, stati
     }
     if (pathname.startsWith('/api/')) return json(res, 404, { error: 'not_found' })
     if (req.method !== 'GET') return json(res, 405, { error: 'method_not_allowed' })
-    return serveStatic(pathname, res)
+    return serveStatic(req, pathname, req.url ?? '/', res)
   })
   server.headersTimeout = 10_000
   server.requestTimeout = 25_000

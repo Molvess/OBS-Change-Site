@@ -1,7 +1,8 @@
 import { createHash, randomBytes } from 'node:crypto'
 import type { IncomingMessage, ServerResponse } from 'node:http'
+import { createAnnouncementService, resolveDepartment, type AnnouncementService } from './announcements'
 import { ObsClient, ObsError } from './obsClient'
-import { parseAttendance } from './obsParser'
+import { parseAttendance, parseStudentUnitCandidates } from './obsParser'
 import { readProgramPage } from './programListing'
 import { API_CSP, clientIp, isTrustedOriginMutation, securityHeaders } from './security'
 import { bundleSchema, type ObsBundle } from '../src/obs'
@@ -24,7 +25,13 @@ async function credentials(req:IncomingMessage) {
   return {username,password:body.password as string}
 }
 
-export function createObsRoutes(origin:string,secure:boolean,clientFactory=()=>new ObsClient(),trustProxy=secure||process.env.TRUST_PROXY==='1') {
+export function createObsRoutes(
+  origin:string,
+  secure:boolean,
+  clientFactory=()=>new ObsClient(),
+  trustProxy=secure||process.env.TRUST_PROXY==='1',
+  announcements:AnnouncementService=createAnnouncementService()
+) {
   const sessions=new Map<string,Session>()
   const attempts=new Map<string,{count:number,expires:number}>()
   let inFlight=0
@@ -42,19 +49,23 @@ export function createObsRoutes(origin:string,secure:boolean,clientFactory=()=>n
   const remove=(key:string)=>{const s=sessions.get(key);sessions.delete(key);if(s){s.closed=true;void s.client.clear()}}
   const prune=()=>{const now=Date.now();for(const [key,s]of sessions)if(s.expires<=now||s.created+absolute<=now)remove(key);for(const [key,a]of attempts)if(a.expires<=now)attempts.delete(key)}
   const timer=setInterval(prune,60_000);timer.unref()
-  const dispose=()=>{clearInterval(timer);for(const key of sessions.keys())remove(key);attempts.clear()}
+  const dispose=()=>{clearInterval(timer);for(const key of sessions.keys())remove(key);attempts.clear();announcements.clearCache()}
   const resolve=(req:IncomingMessage)=>{const token=tokenFor(req);return token&&/^[a-f0-9]{64}$/.test(token)?sessions.get(hash(token)):undefined}
   async function read(s:Session):Promise<Result>{
     if(s.result && Date.now()-Date.parse(s.result.fetchedAt)<60_000)return s.result
     s.pending??=(async()=>{
       const data:ObsBundle={},warnings:string[]=[]
+      let unitCandidates:string[]=[]
+      let earlyAnnouncements:Promise<NonNullable<ObsBundle['announcements']>>|undefined
+      let earlyDeptKey:string|undefined
       let publish!:(value:Result|null)=>void
       s.overview=new Promise(resolve=>{publish=resolve})
       const readers=[
         ['schedule','/Ogrenci/Ogr0205/Default.aspx?lang=tr-TR'],
         ['transcript','/Ogrenci/Ogr0721/Default.aspx?lang=tr-TR'],
         ['grades','/Ogrenci/Ogr0201/Default.aspx?lang=tr-TR'],
-        ['attendance','/Ogrenci/Ogr0123/Default.aspx?lang=tr-TR']
+        ['attendance','/Ogrenci/Ogr0123/Default.aspx?lang=tr-TR'],
+        ['unit','/Ogrenci/Ogr0225/Default.aspx?lang=tr-TR']
       ] as const
       // Keep at most two university requests in flight per student.
       let next=0
@@ -62,6 +73,17 @@ export function createObsRoutes(origin:string,secure:boolean,clientFactory=()=>n
         while(next<readers.length && !s.closed){
           const [kind,path]=readers[next++]
           try {
+            if(kind==='unit'){
+              const html=await s.client.academicPage(path)
+              if(s.closed)return
+              unitCandidates=parseStudentUnitCandidates(html)
+              const matched=resolveDepartment(unitCandidates)
+              if(matched){
+                earlyDeptKey=matched.key
+                earlyAnnouncements=announcements.forDepartment(matched)
+              }
+              continue
+            }
             const page=kind==='attendance'
               ? {attendance:parseAttendance(await s.client.listedAttendance(path))}
               : await readProgramPage(s.client,kind,path,warnings)
@@ -72,7 +94,7 @@ export function createObsRoutes(origin:string,secure:boolean,clientFactory=()=>n
           catch(error){
             if(kind==='schedule')publish(null)
             if(error instanceof ObsError&&error.code==='session_expired'){s.closed=true;throw error}
-            warnings.push(kind)
+            if(kind!=='unit')warnings.push(kind)
           }
         }
       }
@@ -81,6 +103,28 @@ export function createObsRoutes(origin:string,secure:boolean,clientFactory=()=>n
       const order=['transcript','grades','schedule','attendance']
       warnings.sort((a,b)=>order.indexOf(a)-order.indexOf(b))
       if(!Object.keys(data).length)throw new ObsError('unexpected_page')
+      const nonCapTracks=[
+        ...(data.transcript?.terms??[]),
+        ...(data.grades?.terms??[]),
+        ...(data.schedule?.meetings??[])
+      ].filter(item=>item.programKind!=='cap'&&item.programKind!=='minor').map(item=>item.track)
+      const department=resolveDepartment([
+        ...unitCandidates,
+        data.transcript?.profile.program,
+        data.schedule?.profile.program,
+        data.transcript?.profile.school,
+        data.schedule?.profile.school,
+        ...nonCapTracks
+      ])
+      const resolvedUnit=department?.matchedCandidate??unitCandidates[0]
+      if(resolvedUnit)data.unit=resolvedUnit
+      if(department){
+        const items=earlyAnnouncements&&earlyDeptKey===department.key
+          ? await earlyAnnouncements
+          : await announcements.forDepartment(department)
+        if(s.closed)throw new ObsError('session_expired')
+        data.announcements=items
+      }
       const result={data:bundleSchema.parse(data),warnings,fetchedAt:new Date().toISOString()}
       s.result=result;return result
     })().finally(()=>{s.pending=undefined;s.overview=undefined})
@@ -143,5 +187,5 @@ export function createObsRoutes(origin:string,secure:boolean,clientFactory=()=>n
     }
     json(res,405,{error:'method_not_allowed'});return true
   }
-  return {handle,dispose}
+    return {handle,dispose,hasSession:(req:IncomingMessage)=>!!resolve(req)}
 }

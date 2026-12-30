@@ -202,3 +202,205 @@ export function parseAttendance(html:string):NonNullable<ObsBundle['attendance']
 }
 
 export function formIdentity(html:string) {const $=prepare(html);return {profile:profile($),hasForm:$('form').length>0}}
+
+const UNIT_PRIMARY_LABELS=new Set([
+  'birim','birimi','birim adı','fakülte / birim','okul / birim','bölüm / birim',
+  'birim / bölüm','birim / program','birim / bölüm / program',
+  'kayıtlı olduğu birim','kayıtlı olduğu birim / program'
+])
+const UNIT_PROGRAM_LABELS=new Set([
+  'program','programı','program adı','bölüm / program','fakülte / bölüm / program',
+  'anadal','ana dal','anadal programı','kayıtlı olduğu program',
+  'bölüm','bölümü','bölüm adı','okul','fakülte','yüksekokul','meslek yüksekokulu'
+])
+const NON_UNIT_LABELS=new Set([
+  'ad soyad','adı soyadı','öğrenci no','öğrenci numarası','durum','kayıt tarihi','kayıt dönemi',
+  'eğitim düzeyi','öğrenim düzeyi','sınıf','dönem','danışman','t.c. kimlik no','t.c. kimlik no.','tc kimlik no'
+])
+const UI_CHROME_VALUES=/^(?:ders\s+programı|sınav\s+programı|haftalık\s+ders\s+programı|akademik\s+takvim|not\s+listesi|transkript|devam\s+durumu|genel\s+bilgiler|öğrenci\s+bilgileri|duyurular|mesajlar|seçiniz|birim\s+seçiniz|program\s+seçiniz|tümü|listele|göster|sorgula)$/i
+
+function normalizeUnitLabel(raw:string|undefined):string {
+  return clean(raw)
+    .toLocaleLowerCase('tr-TR')
+    .replace(/\u0307/g,'')
+    .replace(/\s*[:–-]\s*$/,'')
+    .replace(/\s*\/\s*/g,' / ')
+    .trim()
+}
+
+function sanitizeUnitCandidate(raw:string|undefined):string|null {
+  const text=clean(raw).replace(/^[:–-]\s*/,'').trim()
+  if(!text||text.length<2||text.length>260||text===':'||text==='-'||text==='—')return null
+  const norm=normalizeUnitLabel(text)
+  if(!norm||UNIT_PRIMARY_LABELS.has(norm)||UNIT_PROGRAM_LABELS.has(norm)||NON_UNIT_LABELS.has(norm))return null
+  if(UI_CHROME_VALUES.test(norm))return null
+  if(/t\.?\s*c\.?\s*kimlik|kimlik\s*no|\b\d{11}\b/i.test(text))return null
+  if(/(?:öğrenci\s*no|ad[ıi]?\s*soyad[ıi]?|durum|kayıt\s*tarihi)\s*:/i.test(text))return null
+  return text
+}
+
+function readNodeValue($:CheerioAPI,node:AnyNode):string {
+  const el=$(node)
+  if(el.is('input')){
+    const type=(el.attr('type')||'').toLowerCase()
+    if(['hidden','password','submit','button','image','checkbox','radio'].includes(type))return ''
+    return clean(typeof el.val()==='string'?(el.val() as string):el.attr('value'))
+  }
+  if(el.is('select')){
+    const selected=el.find('option:selected').first()
+    return clean(selected.length?selected.text():el.find('option').first().text())
+  }
+  const direct=clean(el.text())
+  if(direct)return direct
+  const control=el.find('input:not([type=hidden]):not([type=password]):not([type=submit]):not([type=button]),select').first()
+  return control.length?readNodeValue($,control.get(0)!):''
+}
+
+export function parseStudentUnitCandidates(html:string):string[] {
+  const $=prepare(html)
+  const primaryBirim:string[]=[]
+  const primaryProgram:string[]=[]
+  const idCandidates:string[]=[]
+  const slashCandidates:string[]=[]
+  const secondaryCap:string[]=[]
+
+  const pushTo=(bucket:string[],raw:string|undefined)=>{
+    const value=sanitizeUnitCandidate(raw)
+    if(value)bucket.push(value)
+  }
+
+  // 1. Key-value table rows (supports 2-column and 3-column `Label | : | Value` rows)
+  $('tr').each((_,row)=>{
+    const cells=$(row).children('td,th').toArray()
+    cells.forEach((cell,index)=>{
+      const label=normalizeUnitLabel($(cell).text())
+      const isBirim=UNIT_PRIMARY_LABELS.has(label)
+      const isProg=!isBirim&&UNIT_PROGRAM_LABELS.has(label)
+      if((!isBirim&&!isProg)||!cells[index+1])return
+      let target=cells[index+1]!
+      const nextText=clean($(target).text())
+      if((nextText===':'||nextText==='-'||(!nextText&&!readNodeValue($,target)))&&cells[index+2]){
+        target=cells[index+2]!
+      }
+      if($(target).is('th'))return
+      pushTo(isBirim?primaryBirim:primaryProgram,readNodeValue($,target))
+    })
+  })
+
+  // 2. Horizontal GridView / RadGrid tables where `Birim` or `Program` is a column header
+  $('table').each((_,table)=>{
+    if($(table).closest('.cssPager').length)return
+    const rows=$(table).children('thead,tbody').addBack().children('tr').not('.cssPager').toArray()
+    if(rows.length<2)return
+    const headerCells=$(rows[0]!).children('th,td').toArray()
+    if(headerCells.length<2)return
+    const matchedCols:Array<{index:number,isBirim:boolean}>=[]
+    headerCells.forEach((cell,idx)=>{
+      const label=normalizeUnitLabel($(cell).text())
+      if(UNIT_PRIMARY_LABELS.has(label))matchedCols.push({index:idx,isBirim:true})
+      else if(UNIT_PROGRAM_LABELS.has(label))matchedCols.push({index:idx,isBirim:false})
+    })
+    if(!matchedCols.length)return
+    // Confirm the first row really acts as a header row (either uses <th> or has >=2 recognized column headers)
+    const hasTh=headerCells.some(cell=>$(cell).is('th'))
+    const knownCount=headerCells.filter(cell=>{
+      const l=normalizeUnitLabel($(cell).text())
+      return UNIT_PRIMARY_LABELS.has(l)||UNIT_PROGRAM_LABELS.has(l)||NON_UNIT_LABELS.has(l)
+    }).length
+    if(!hasTh&&knownCount<2)return
+    for(const dataRow of rows.slice(1)){
+      const dataCells=$(dataRow).children('td').toArray()
+      if(dataCells.length<2)continue
+      const rowText=clean($(dataRow).text()).toLocaleLowerCase('tr-TR').replace(/\u0307/g,'')
+      const isCapRow=/(?:^|[^a-z0-9çğıöşü])(?:çap|ç\.?\s*a\.?\s*p\.?|çift\s*ana\s*dal|yap|yan\s*dal)(?:$|[^a-z0-9çğıöşü])/i.test(rowText)
+      for(const col of matchedCols){
+        const cell=dataCells[col.index]
+        if(!cell)continue
+        pushTo(isCapRow?secondaryCap:col.isBirim?primaryBirim:primaryProgram,readNodeValue($,cell))
+      }
+    }
+  })
+
+  // 3. Bootstrap / form-group / label[for] / sibling pairs
+  $('label,b,strong,dt,span,div').each((_,node)=>{
+    const label=normalizeUnitLabel($(node).text())
+    const isBirim=UNIT_PRIMARY_LABELS.has(label)
+    const isProg=!isBirim&&UNIT_PROGRAM_LABELS.has(label)
+    if(!isBirim&&!isProg)return
+    const bucket=isBirim?primaryBirim:primaryProgram
+    const forId=$(node).attr('for')
+    if(forId){
+      const target=$(`[id="${forId.replace(/"/g,'\\"')}"]`).first()
+      if(target.length){
+        pushTo(bucket,readNodeValue($,target.get(0)!))
+        return
+      }
+    }
+    let current=$(node)
+    for(let depth=0;depth<4;depth++){
+      let sibling=current.next()
+      if(sibling.length&&[':','-'].includes(clean(sibling.text())))sibling=sibling.next()
+      if(sibling.length){
+        const candidate=sanitizeUnitCandidate(readNodeValue($,sibling.get(0)!))
+        if(candidate){
+          bucket.push(candidate)
+          break
+        }
+      }
+      current=current.parent()
+      if(!current.length||current.is('body,html,form,table,tr'))break
+    }
+  })
+
+  // 4. Inline `Birim : ...` or `Program : ...` lines inside single elements
+  const inlinePattern=/^(?:kayıtlı\s+olduğu\s+)?(birim(?:i|\s+adı)?|fakülte\s*\/\s*birim|okul\s*\/\s*birim|bölüm\s*\/\s*birim|birim\s*\/\s*(?:bölüm|program)(?:\s*\/\s*program)?|fakülte\s*\/\s*bölüm\s*\/\s*program|bölüm\s*\/\s*program|anadal(?:\s+programı)?|ana\s*dal|program(?:ı|\s+adı)?|bölüm(?:ü|\s+adı)?)\s*[:–-]\s*(.+)$/i
+  $('td,div,p,li,span,dd,h1,h2,h3,h4,h5').each((_,node)=>{
+    if($(node).children('table,tr,div,p,ul,ol').length)return
+    for(const rawLine of $(node).text().split(/\n+/)){
+      const line=clean(rawLine)
+      const match=line.match(inlinePattern)
+      if(!match)continue
+      const isBirim=normalizeUnitLabel(match[1]).includes('birim')
+      pushTo(isBirim?primaryBirim:primaryProgram,match[2])
+    }
+  })
+
+  // 5. ASP.NET / Proliz control IDs & names (`lblBirim`, `txtBirim`, `lblProgram`, `lblBolum`, ...)
+  const scanControlAttr=(selector:string)=>{
+    $(selector).each((_,node)=>{
+      const el=$(node)
+      if(el.is('a,button,option,form,table,tr,th')||el.closest('nav,.sidebar,.navbar,.menu').length)return
+      if(el.children('table,tr,.row,.form-group').length)return
+      pushTo(idCandidates,readNodeValue($,node))
+    })
+  }
+  scanControlAttr('[id*="Birim" i],[name*="Birim" i]')
+  scanControlAttr('[id*="Program" i],[name*="Program" i],[id*="Bolum" i],[name*="Bolum" i]')
+
+  // 6. Slash-separated unit/program hierarchy strings (`Okul / Bölüm / Program` or `/ Birim`)
+  $('td,div,span,p,li,h1,h2,h3,h4,h5').each((_,node)=>{
+    const el=$(node)
+    if(el.is('a')||el.closest('nav,.sidebar,.navbar,.menu').length)return
+    if(el.children('table,tr,div,p,ul,ol').length)return
+    for(const rawLine of el.text().split(/\n+/)){
+      const line=clean(rawLine)
+      if(line.includes('/')&&line.length<=220)pushTo(slashCandidates,line)
+    }
+  })
+
+  const ordered=[...primaryBirim,...primaryProgram,...idCandidates,...slashCandidates,...secondaryCap]
+  const unique:string[]=[]
+  const seen=new Set<string>()
+  for(const item of ordered){
+    const key=item.toLocaleLowerCase('tr-TR')
+    if(!seen.has(key)){
+      seen.add(key)
+      unique.push(item)
+    }
+  }
+  return unique
+}
+
+export function parseStudentUnit(html:string):string|null {
+  return parseStudentUnitCandidates(html)[0]??null
+}

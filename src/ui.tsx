@@ -56,6 +56,11 @@ const fmtDate = (date: string, opts?: Intl.DateTimeFormatOptions) => new Intl.Da
 const formatDay = (date: Date) => new Intl.DateTimeFormat('tr-TR',{weekday:'long',day:'numeric',month:'long'}).format(date)
 const closeToNow = (date: string) => new Date(`${date}T23:59:59`) >= today
 
+export function shouldRedirectUnauthedToRoot(href: string, origin: string): boolean {
+  const suffix = href.startsWith(origin) ? href.slice(origin.length) : href
+  return suffix !== '/' && suffix !== '/onizleme-demo'
+}
+
 class ErrorBoundary extends Component<{children:ReactNode},{error:boolean}> {
   state = {error:false}
   static getDerivedStateFromError() { return {error:true} }
@@ -94,9 +99,19 @@ export default function App() {
   // Sayfa yenilenince (F5) hangi sayfada olursa olsun Genel bakış'a dön
   useEffect(() => {
     const nav = performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined
-    if (nav?.type === 'reload' && location.pathname !== '/' && location.pathname !== '/giris') navigate('/', { replace: true })
+    if (nav?.type === 'reload' && (location.pathname !== '/' || location.search || location.hash)) navigate('/', { replace: true })
     // eslint-disable-next-line react-hooks/exhaustive-deps
   },[])
+  const authed = live || (demo && Boolean(snapshot))
+  useEffect(() => {
+    if (!ready || authed) return
+    if (location.pathname !== '/' || location.search || location.hash || shouldRedirectUnauthedToRoot(window.location.href, window.location.origin)) {
+      navigate('/', { replace: true })
+      if (shouldRedirectUnauthedToRoot(window.location.href, window.location.origin)) {
+        window.history.replaceState(window.history.state, '', '/')
+      }
+    }
+  },[ready,authed,location.pathname,location.search,location.hash,navigate])
   useEffect(() => { setMenu(false); window.scrollTo({top:0,behavior:'instant'}) },[location.pathname])
   useEffect(() => {
     if (!menu) return
@@ -114,7 +129,7 @@ export default function App() {
       setSnapshot(response.snapshot)
       setSource(response.source)
       setDemo(true)
-      navigate('/')
+      navigate('/', { replace: true })
     } catch { setError(true) }
     finally { setBusy(false) }
   }
@@ -124,14 +139,14 @@ export default function App() {
       await endSession()
       setSnapshot(null)
       setDemo(false)
-      navigate('/giris')
+      navigate('/', { replace: true })
     } catch { setError(true) }
     finally { setBusy(false) }
   }
-  if (live) return <ErrorBoundary><LiveObs onExit={()=>{setLive(false);navigate('/giris')}} theme={theme} onTheme={toggleTheme}/></ErrorBoundary>
+  if (live) return <ErrorBoundary><LiveObs onExit={()=>{setLive(false);navigate('/', { replace: true })}} theme={theme} onTheme={toggleTheme}/></ErrorBoundary>
   if (error) return <div className="fatal"><h1>Veriler yüklenemedi</h1><p>Demo verileri okunurken sorun oluştu.</p><button onClick={() => window.location.reload()}>Yeniden dene</button></div>
   if (!ready || (demo && !snapshot)) return <Loader/>
-  if (!demo || !snapshot) return <Landing onObs={()=>{setLive(true);navigate('/')}} onDemo={login} demoBusy={busy}/>
+  if (!demo || !snapshot) return <Landing onObs={()=>{setLive(true);navigate('/', { replace: true })}} onDemo={login} demoBusy={busy}/>
   return <ErrorBoundary><SourceCtx.Provider value={source}><div className="app-shell">
     <Sidebar items={nav} menu={menu} setMenu={setMenu} onLogout={logout} logoutDisabled={busy}
       profile={{name:snapshot.student.name.split(' ')[0],initials:snapshot.student.initials}} note={source!=='demo'?<div className="demo-note">OBS OTURUMU<p>Üniversiteden okunan gerçek kayıtlar.</p></div>:<div className="demo-chip" tabIndex={0}><i/>Örnek veri<div className="demo-card" role="tooltip"><strong>Uyarı</strong><p>Bu ekrandaki notlar, dersler ve devamsızlık bilgileri gerçek değildir; arayüzü denemek için hazırlanmış örnek verilerdir.</p><p>Gerçek OBS hesabınla giriş yapınca kendi bilgilerin görünür.</p></div></div>}/>
@@ -197,7 +212,7 @@ function Dashboard({s,partial=false}:{s:Snapshot,partial?:boolean}) {
         </div>
       </div>
       <aside className="dash-side" aria-label="Duyurular"><div className="dash-sec-head"><h2>Duyurular</h2><DemoOnly><span className="muted-small">Demo içerik</span></DemoOnly></div>
-        {s.announcements.map(a=><div className="dash-note" key={a.id}><div className={`announcement-dot ${a.important?'important':''}`}/><div><strong>{a.title}</strong><p>{a.body}</p><span>{fmtDate(a.date)}</span></div></div>)}
+        {s.announcements.map(a=>{const safeUrl=a.url&&/^https:\/\/(?:[\w-]+\.)*bozok\.edu\.tr\//i.test(a.url)?a.url:undefined,d=new Date(`${a.date}T12:00:00`),dateText=Number.isNaN(d.getTime())?a.date:fmtDate(a.date);return <div className="dash-note" key={a.id}><div className={`announcement-dot ${a.important?'important':''}`}/><div><strong>{safeUrl?<a href={safeUrl} target="_blank" rel="noopener noreferrer" className="text-link" style={{fontSize:'inherit',fontWeight:'inherit',color:'inherit'}}>{a.title}</a>:a.title}</strong><p>{a.body}</p><span>{dateText}</span></div></div>})}
         {!s.announcements.length&&<Empty text="Henüz duyuru bulunmuyor."/>}
       </aside>
     </div>

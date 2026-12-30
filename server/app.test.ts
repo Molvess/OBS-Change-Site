@@ -1,4 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
+import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import type { AddressInfo } from 'node:net'
 import type { Server } from 'node:http'
 import { createApp } from './app'
@@ -6,9 +9,10 @@ import { mockProvider } from '../src/provider'
 
 const origin = 'http://127.0.0.1:5173'
 let server: Server | undefined
+let tempStaticDir: string | undefined
 
-async function baseUrl() {
-  server = createApp({ provider: mockProvider, allowedOrigin: origin })
+async function baseUrl(staticDir?: string) {
+  server = createApp({ provider: mockProvider, allowedOrigin: origin, staticDir })
   await new Promise<void>(resolve => server!.listen(0, '127.0.0.1', resolve))
   return `http://127.0.0.1:${(server.address() as AddressInfo).port}`
 }
@@ -16,6 +20,8 @@ async function baseUrl() {
 afterEach(async () => {
   if (server) await new Promise<void>((resolve, reject) => server!.close(error => error ? reject(error) : resolve()))
   server = undefined
+  if (tempStaticDir) await rm(tempStaticDir, { recursive: true, force: true })
+  tempStaticDir = undefined
 })
 
 describe('backend demo session', () => {
@@ -56,5 +62,32 @@ describe('backend demo session', () => {
     expect(crossSiteFetch.headers.get('set-cookie')).toBeNull()
     expect(server?.headersTimeout).toBe(10_000)
     expect(server?.requestTimeout).toBe(25_000)
+  })
+
+  it('redirects /giris, whitespace paths, and double slashes to / while keeping /onizleme-demo and static assets', async () => {
+    tempStaticDir = await mkdtemp(join(tmpdir(), 'modernobs-static-'))
+    await writeFile(join(tempStaticDir, 'index.html'), '<!doctype html><div id="root"></div>')
+    await writeFile(join(tempStaticDir, 'icon.svg'), '<svg></svg>')
+    const base = await baseUrl(tempStaticDir)
+
+    const rootRes = await fetch(`${base}/`, { redirect: 'manual' })
+    expect(rootRes.status).toBe(200)
+
+    const previewRes = await fetch(`${base}/onizleme-demo`, { redirect: 'manual' })
+    expect(previewRes.status).toBe(200)
+
+    const assetRes = await fetch(`${base}/icon.svg`, { redirect: 'manual' })
+    expect(assetRes.status).toBe(200)
+
+    for (const dirtyPath of ['/giris', '/notlar', '/ders-programi?foo=1', '/?utm=1', '/%20', '/%20%20', '/notlar%20', '//unexpected']) {
+      const redirected = await fetch(`${base}${dirtyPath}`, { redirect: 'manual' })
+      expect(redirected.status).toBe(302)
+      expect(redirected.headers.get('location')).toBe('/')
+    }
+
+    const login = await fetch(`${base}/api/session/demo`, { method: 'POST', headers: { Origin: origin } })
+    const cookie = login.headers.get('set-cookie')!.split(';')[0]
+    const authedRoute = await fetch(`${base}/notlar`, { redirect: 'manual', headers: { Cookie: cookie } })
+    expect(authedRoute.status).toBe(200)
   })
 })

@@ -126,10 +126,10 @@ export function realSnapshot(data: ObsBundle): RealSnapshot {
   const names = profile?.name || 'Öğrenci'
   return {
     student: { name: names, initials: names.split(' ').map(x => x[0]).slice(0, 2).join(''),
-      studentNo: profile?.studentNo || '', program: profile?.program || '', school: profile?.school || profile?.program.split('/')[0]?.trim() || '', level: profile?.level || profile?.program.split('/').at(-1)?.trim() || '',
+      studentNo: profile?.studentNo || '', program: profile?.program || data.unit || '', school: profile?.school || profile?.program.split('/')[0]?.trim() || (data.unit?.includes('/') ? data.unit.split('/')[0]?.trim() : '') || '', level: profile?.level || profile?.program.split('/').at(-1)?.trim() || '',
       status: profile?.status || '', admission: profile?.admission || '' },
     hasCap, periods, activePeriodId, courses: [...courseMap.values()], meetings, attendance, grades,
-    exams: [], announcements: [], officialGpa: data.transcript?.overallGpa ?? null,
+    exams: [], announcements: data.announcements ?? [], officialGpa: data.transcript?.overallGpa ?? null,
     termGpas: Object.fromEntries(data.transcript?.terms.map(t => [periodKey(t), t.yano]) ?? []),
     officialEarned: data.transcript?.terms.filter(t=>!isCap(t)).at(-1)?.completedEcts ?? null,
     attendanceUnknown: !data.attendance?.courses.some(c => (c.totalHours ?? 0) > 0),

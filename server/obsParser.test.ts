@@ -1,5 +1,5 @@
 import {describe,it,expect}from 'vitest'
-import {parseGrades,parseTranscript,parseSchedule,parseAttendance,trNumber,formIdentity}from './obsParser'
+import {parseGrades,parseTranscript,parseSchedule,parseAttendance,parseStudentUnit,parseStudentUnitCandidates,trNumber,formIdentity}from './obsParser'
 describe('OBS HTML field mapping',()=>{
  it('reads the whitelisted student profile from div columns and excludes national identity',()=>{
   const html='<div class="row"><div><b>T.C. kimlik no. :</b></div><div>fixture-national-id</div></div><div class="row"><div><b>Öğrenci no:</b></div><div>DEMO-PRIVATE</div></div><div class="row"><div><b>Ad soyad:</b></div><div>Örnek Öğrenci</div></div><div class="row"><div><b>Program :</b></div><div>Örnek Program</div></div><div class="row"><div><b>Durum:</b></div><div>Aktif</div></div>'
@@ -76,5 +76,26 @@ describe('OBS HTML field mapping',()=>{
   expect(()=>parseAttendance('<table id="grdDevamDurum_ctl00"></table>')).toThrow('unexpected_page')
   expect(()=>parseGrades('<h1>Maintenance</h1>')).toThrow('unexpected_page')
   expect(trNumber('')).toBeNull();expect(trNumber('—')).toBeNull();expect(trNumber('3,50')).toBe(3.5)
+ })
+ it('extracts student Birim from Ogr0225 across table, Bootstrap, control ID and slash-hierarchy layouts while stripping national IDs',()=>{
+  // 3-column colon table (`Birim | : | Value`) + national ID exclusion
+  const tableHtml='<table><tr><td>T.C. Kimlik No</td><td>:</td><td>12345678901</td></tr><tr><td>Birim</td><td>:</td><td>Boğazlıyan Meslek Yüksekokulu / Bilgisayar Teknolojileri Bölümü / Bilgisayar Programcılığı</td></tr></table>'
+  expect(parseStudentUnit(tableHtml)).toBe('Boğazlıyan Meslek Yüksekokulu / Bilgisayar Teknolojileri Bölümü / Bilgisayar Programcılığı')
+  expect(JSON.stringify(parseStudentUnitCandidates(tableHtml))).not.toContain('12345678901')
+
+  // Horizontal GridView table prioritizing primary program row ahead of ÇAP row
+  const gridHtml='<table><tr><th>Öğrenci No</th><th>Birim</th><th>Kayıt Türü</th></tr><tr><td>101</td><td>Elektronik Teknolojisi Programı</td><td>Çift Anadal (ÇAP)</td></tr><tr><td>102</td><td>Büyük Veri Analistliği Programı</td><td>Normal</td></tr></table>'
+  expect(parseStudentUnitCandidates(gridHtml)).toEqual(['Büyük Veri Analistliği Programı','Elektronik Teknolojisi Programı'])
+
+  // Bootstrap div / label[for] / readonly input
+  const bootstrapHtml='<div class="form-group"><label for="ctl00_txtBirim">Birim :</label><div><input id="ctl00_txtBirim" type="text" value="Gıda Teknolojisi Programı" readonly></div></div>'
+  expect(parseStudentUnit(bootstrapHtml)).toBe('Gıda Teknolojisi Programı')
+
+  // Control IDs ignoring sidebar nav chrome (`Ders Programı`) + inline `Birim:` and `/` hierarchy
+  const idAndSlashHtml='<nav class="sidebar"><a id="lnkDersProgrami" href="/Ogrenci/Ogr0205">Ders Programı</a></nav><span id="ContentPlaceHolder1_lblBirim">Boğazlıyan Meslek Yüksekokulu</span><h4>Boğazlıyan Meslek Yüksekokulu / Mimari Restorasyon Programı</h4>'
+  expect(parseStudentUnitCandidates(idAndSlashHtml)).toEqual([
+   'Boğazlıyan Meslek Yüksekokulu',
+   'Boğazlıyan Meslek Yüksekokulu / Mimari Restorasyon Programı'
+  ])
  })
 })
