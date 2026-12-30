@@ -2,7 +2,7 @@ import type { CSSProperties } from 'react'
 import { Component, Fragment, createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { NavLink, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import { ArrowRight, BookOpen, CalendarDays, ChevronDown, ChevronRight, Clock3, GraduationCap, LayoutDashboard, MapPin, Menu, ShieldCheck, Sparkles } from 'lucide-react'
-import { attendanceStatus, courseFor, gpa, type Snapshot } from './domain'
+import { activityAverage, attendanceStatus, courseFor, gpa, type Snapshot } from './domain'
 import { endSession, getSession, getSnapshot, startDemoSession, getObsSession } from './api'
 import { Sidebar } from './sidebar'
 import { LiveObs } from './liveObs'
@@ -206,7 +206,16 @@ function Dashboard({s,partial=false}:{s:Snapshot,partial?:boolean}) {
 const toMin=(t:string)=>{const [h,m]=t.split(':').map(Number);return h*60+m}
 function Timetable({s}:{s:Snapshot}) {
   const rich=useRichIntro('tt')
-  const [view,setView]=useState<'week'|'day'>('week')
+  const [mobile,setMobile]=useState(()=>window.matchMedia('(max-width:900px)').matches)
+  const [desktopView,setDesktopView]=useState<'week'|'day'>('week')
+  const [mobileView,setMobileView]=useState<'day'|'fit'|'week'>('day')
+  useEffect(()=>{
+    const media=window.matchMedia('(max-width:900px)')
+    const update=()=>setMobile(media.matches)
+    media.addEventListener('change',update)
+    return ()=>media.removeEventListener('change',update)
+  },[])
+  const view=mobile?mobileView:desktopView
   const currentDay=(today.getDay()+6)%7+1
   const [selected,setSelected]=useState(currentDay<=5?currentDay:1)
   const [period,setPeriod]=useState(s.activePeriodId)
@@ -230,9 +239,27 @@ function Timetable({s}:{s:Snapshot}) {
           <option value="normal">Normal</option><option value="cap">ÇAP</option><option value="both">İkisi</option>
         </Dropdown>
       </div>}
-      <Dropdown value={period} onChange={e=>setPeriod(e.target.value)} aria-label="Dönem seç">{s.periods.filter(p=>!p.isCap).map(p=><option key={p.id} value={p.id}>{p.label}</option>)}</Dropdown><SlideGroup className="segmented" label="Görünüm" dep={view}><button type="button" className={view==='week'?'selected':''} aria-pressed={view==='week'} onClick={()=>setView('week')}>Haftalık</button><button type="button" className={view==='day'?'selected':''} aria-pressed={view==='day'} onClick={()=>setView('day')}>Günlük</button></SlideGroup></div>}/>
+      <Dropdown value={period} onChange={e=>setPeriod(e.target.value)} aria-label="Dönem seç">{s.periods.filter(p=>!p.isCap).map(p=><option key={p.id} value={p.id}>{p.label}</option>)}</Dropdown>
+      <SlideGroup className="segmented tt-switch" label="Görünüm" dep={view+String(mobile)}>
+        {(mobile ? ['day','fit','week'] as const : ['week','day'] as const).map(mode=>
+          <button key={mode} type="button" className={view===mode?'selected':''} aria-pressed={view===mode}
+            onClick={()=>mobile?setMobileView(mode):setDesktopView(mode==='week'?'week':'day')}>
+            {mobile?{day:'Liste',fit:'Sığdır',week:'Kaydır'}[mode]:mode==='week'?'Haftalık':'Günlük'}
+          </button>)}
+      </SlideGroup></div>}/>
     {hasUnknown && <p className="tt-past-note">Programı belirlenemeyen dersler yalnızca “İkisi” görünümünde yer alır.</p>}
-    <div className="tt-grid" style={{'--hours':hours.length} as CSSProperties}>
+    {view==='fit' && <div className="tt-fit">
+      {days.slice(0,5).map((day,i)=>{
+        const events=dayList(i+1)
+        return <section key={day}><h2>{day}</h2>
+          {events.length?events.map(m=><div key={m.id} className="tt-fit-event">
+            <time>{m.start}–{m.end}</time>
+            <div><strong>{m.program==='cap' && program==='both'?'ÇAP · ':''}{courseFor(s,m.courseId)?.name}</strong><small>{where(m)}</small></div>
+          </div>):<span>Ders yok</span>}
+        </section>
+      })}
+    </div>}
+    {view==='week' && <div className="tt-scroll" tabIndex={mobile?0:undefined} aria-label="Haftalık ders programı"><div className="tt-grid" style={{'--hours':hours.length} as CSSProperties}>
       <div className="tt-corner"/>
       <div className="tt-axis">{hours.map(h=><span key={h} style={{left:`${(h-first)/hours.length*100}%`}}>{String(h).padStart(2,'0')}:00</span>)}</div>
       {days.slice(0,5).map((d,i)=>{const day=i+1
@@ -246,7 +273,7 @@ function Timetable({s}:{s:Snapshot}) {
             <strong>{m.program==='cap' && program==='both' ? 'ÇAP · ' : ''}{c?.name}</strong><span>{m.start}–{m.end}</span><small>{where(m)}</small></div>})}
         </div>
       </Fragment>})}
-    </div>
+    </div></div>}
     <SlideGroup className="segmented tt-days" label="Gün" dep={selected+view}>{days.slice(0,5).map((d,i)=><button key={d} type="button" role="tab" aria-selected={selected===i+1} className={selected===i+1?'active on':''} onClick={()=>setSelected(i+1)}>{['Pzt','Sal','Çar','Per','Cum'][i]}{isActive&&currentDay===i+1&&<i/>}</button>)}</SlideGroup>
     <div className="tt-list">{dayList(selected).length?dayList(selected).map(m=>{const c=courseFor(s,m.courseId);return <div className="dash-row" key={m.id}><div className="dash-time">{m.start}<small>{m.end}</small></div><span className={`course-bar ${c?.color}`}/><div className="dash-info"><strong>{m.program==='cap' && program==='both' ? 'ÇAP · ' : ''}{c?.name}</strong><span>{where(m)} · {c?.instructor}</span></div></div>}):<Empty text="Bugün ders yok. Kendine zaman ayır."/>}</div>
   </div>
@@ -331,7 +358,6 @@ function useCountUp(target:number|null,enabled:boolean,ms=900){
   return v
 }
 function Grades({s}:{s:Snapshot}) {
-  const isDemo=useIsDemo()
   const intro = useRichIntro('grades')
   const [program,setProgram] = useState<'normal'|'cap'>('normal')
   const [semester,setSemester] = useState(() => s.periods.find(p => p.id === s.activePeriodId)?.semester ?? s.activePeriodId)
@@ -353,7 +379,8 @@ function Grades({s}:{s:Snapshot}) {
   const pending = grades.filter(g => g.score === null)
   const average = period ? shownGpa(s,period) : null
   const counted = useCountUp(average,intro)
-  const midDone = grades.filter(g => g.midterm != null).length
+  const yearScore = (g:Snapshot['grades'][number]) => (g.activities?.length ?? 0)>1 ? activityAverage(g) : g.midterm
+  const midDone = grades.filter(g => yearScore(g) != null).length
   const finDone = grades.filter(g => g.final != null).length
   const earnedEcts = published.filter(g => (g.points ?? 0) >= 2).reduce((n,g) => n + (courseFor(s,g.courseId)?.ects ?? 0),0)
   const totalEcts = grades.reduce((n,g) => n + (courseFor(s,g.courseId)?.ects ?? 0),0)
@@ -364,7 +391,7 @@ function Grades({s}:{s:Snapshot}) {
   })
   const col = useColumnSort(visible, {
     course: { value: g => courseFor(s,g.courseId)?.name, first: 'asc', hints: ['A → Z', 'Z → A'] },
-    midterm: { value: g => g.midterm, first: 'desc', hints: ['En yüksek yıl içi', 'En düşük yıl içi'] },
+    midterm: { value: yearScore, first: 'desc', hints: ['En yüksek yıl içi', 'En düşük yıl içi'] },
     final: { value: g => g.final, first: 'desc', hints: ['En yüksek final', 'En düşük final'] },
     score: { value: g => g.score, first: 'desc', hints: ['En yüksek başarı', 'En düşük başarı'] },
     letter: { value: g => g.points, first: 'desc', hints: ['En iyi harf', 'En zayıf harf'] },
@@ -406,11 +433,17 @@ function Grades({s}:{s:Snapshot}) {
     <div className="gr-list">
       <SortHead className="gr-head" toggle={col.toggle} arrow={col.arrow} cells={[null,['course','Ders'],['midterm','Yıl içi'],['final','Final'],['score','Başarı'],['letter','Harf']]}/>
       {col.sorted.map((g,i)=>{const c=courseFor(s,g.courseId)
-        const part=(v:number|null|undefined,label:string)=>v==null?<div className="gr-part wait" aria-label={`${label} bilgisi yok`}><small className="gr-lbl">{label}</small><span>{!isDemo&&label==='Final'?'OBS’de yok':'Bekleniyor'}</span></div>:<div className={`gr-part ${v<50?'bad':''}`} style={{'--lc':valueColor(v)} as CSSProperties}><small className="gr-lbl">{label}</small><b>{v}</b><div className="gr-track"><i style={{width:shown?`${v}%`:'0%'}}/></div></div>
+        const averageScore=activityAverage(g)
+        const part=(v:number|null|undefined,label:string)=>v==null?<div className="gr-part wait" aria-label={`${label} bilgisi yok`}><small className="gr-lbl">{label}</small><span>{label==='Final'?'Henüz girilmedi':'Bekleniyor'}</span></div>:<div className={`gr-part ${v<50?'bad':''}`} style={{'--lc':valueColor(v)} as CSSProperties}><small className="gr-lbl">{label}</small><b>{v}</b><div className="gr-track"><i style={{width:shown?`${v}%`:'0%'}}/></div></div>
         return <div className="gr-row" key={g.courseId} data-letter={g.letter ?? ''} style={{'--i':i} as CSSProperties}>
           <span className={`course-icon ${c?.color}`}>{abbr(c?.name)}</span>
           <div className="gr-course"><strong>{c?.name}</strong><span>{c?.code} · {c?.credits} kredi · {c?.ects} AKTS</span></div>
-          <div className="gr-activities">{g.activities?.length ? g.activities.map((activity,index)=><div className="gr-activity" key={`${activity.label}-${index}`}>{part(activity.score,activity.label)}</div>) : part(g.midterm,'Vize')}</div>
+          <div className="gr-activities">{g.activities?.length ? g.activities.map((activity,index)=><div className="gr-activity" key={`${activity.label}-${index}`}>{part(activity.score,activity.label)}</div>) : part(g.midterm,'Vize')}
+            {(g.activities?.length ?? 0)>1 && <div className="gr-average">
+              <span>{g.inTermScore!=null?'Yıl içi ortalaması':'Aritmetik ortalama'}</span>
+              <strong>{averageScore==null?'Bekleniyor':averageScore.toLocaleString('tr-TR',{maximumFractionDigits:2})}</strong>
+            </div>}
+          </div>
           {part(g.final,'Final')}
           <div className={`gr-total ${g.score!==null&&g.score<50?'bad':''}`}>{g.score!==null?g.score:'—'}</div>
           <div className="gr-letter">{g.letter?<span className="gr-badge">{g.letter}</span>:<span className="gr-none">—</span>}</div>

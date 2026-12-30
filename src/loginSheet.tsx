@@ -21,50 +21,16 @@ const EASE_CLOSE = 'cubic-bezier(.6,0,.25,1)'
  * Çentiğin o anki konumundan başlar, kapanırken aynı yere geri küçülür.
  * Giriş mantığı eski formla aynıdır (startObsSession); burada yalnızca arayüz vardır.
  */
-type FxProps = {
-  id: string; label: string; delay?: number; secret?: boolean; reveal?: boolean
+type LoginFieldProps = {
+  id: string; label: string
   inputRef?: RefObject<HTMLInputElement | null>; onTyped?: () => void; extra?: React.ReactNode; suggest?: string
 } & Omit<React.InputHTMLAttributes<HTMLInputElement>, 'id' | 'onInput'>
 
-/** Yazdıkça her karakter kendi animasyonuyla belirir: parolada noktalar yavaşça büyür, numarada rakamlar bulanıktan netleşir. */
-function Fx({ id, label, delay, secret, reveal, inputRef, onTyped, extra, suggest, ...rest }: FxProps) {
-  type Item = { id: number; c: string; gone?: boolean }
-  const [items, setItems] = useState<Item[]>([])
-  const nextId = useRef(0)
-  // Metin değişince karakterleri eşleştirir: yeni gelenler belirir, silinenler aşağı süzülüp kaybolur
-  const setVal = useCallback((value: string) => {
-    const now = Array.from(value)
-    setItems(prev => {
-      const live = prev.filter(item => !item.gone)
-      let p = 0
-      while (p < live.length && p < now.length && live[p].c === now[p]) p++
-      let s = 0
-      while (s < live.length - p && s < now.length - p && live[live.length - 1 - s].c === now[now.length - 1 - s]) s++
-      const out: Item[] = live.slice(0, p)
-      for (const item of live.slice(p, live.length - s)) out.push({ ...item, gone: true })
-      for (const c of now.slice(p, now.length - s)) out.push({ id: nextId.current++, c })
-      return out.concat(live.slice(live.length - s))
-    })
-  }, [])
-  useEffect(() => {
-    if (!items.some(item => item.gone)) return
-    const timer = window.setTimeout(() => setItems(prev => prev.filter(item => !item.gone)), 170)
-    return () => window.clearTimeout(timer)
-  }, [items])
+function LoginField({ id, label, inputRef, onTyped, extra, suggest, ...rest }: LoginFieldProps) {
   const local = useRef<HTMLInputElement>(null)
   const ref = inputRef ?? local
-  const [focus, setFocus] = useState(false)
-  useEffect(() => {
-    const form = ref.current?.form
-    if (!form) return
-    const clear = () => setVal('')
-    form.addEventListener('reset', clear)
-    return () => form.removeEventListener('reset', clear)
-  }, [ref])
-  const dots = secret && !reveal
-  // Yalnızca rakam yazıldıysa, alanın üstünde okul uzantısı önerilir; dokununca tamamlanır
-  const typed = items.filter(item => !item.gone).map(item => item.c).join('')
-  const offer = !!suggest && focus && typed.length >= 8 && /^\d+$/.test(typed)
+  const [offer, setOffer] = useState(false)
+  const updateOffer = (input: HTMLInputElement) => setOffer(!!suggest && /^\d{8,}$/.test(input.value))
   const complete = () => {
     const el = ref.current
     if (!el || !suggest) return
@@ -73,24 +39,11 @@ function Fx({ id, label, delay, secret, reveal, inputRef, onTyped, extra, sugges
     el.focus()
   }
   return (
-    <div className={`lp-sh-fld${delay === undefined ? '' : ' lp-sh-i'}`} style={delay === undefined ? undefined : ({ '--i': delay } as React.CSSProperties)} data-fx={dots ? 'dot' : 'chr'}>
+    <div className="lp-sh-fld">
       <input id={id} ref={ref} placeholder=" " {...rest}
-        onInput={event => { event.currentTarget.removeAttribute('aria-invalid'); setVal(event.currentTarget.value); onTyped?.() }}
-        onFocus={() => setFocus(true)} onBlur={event => { setFocus(false); setVal(event.currentTarget.value) }}/>
+        onInput={event => { event.currentTarget.removeAttribute('aria-invalid'); updateOffer(event.currentTarget); onTyped?.() }}
+        onFocus={event => updateOffer(event.currentTarget)} onBlur={() => setOffer(false)}/>
       <label htmlFor={id}>{label}</label>
-      <div className={`lp-sh-mirror${focus ? ' on' : ''}`} aria-hidden="true">
-        {(() => {
-          let n = 0
-          return items.map(item => {
-            const cls = item.gone ? ' gone' : ''
-            const delay = item.gone ? undefined : (secret ? ({ animationDelay: Math.min(n++, 12) * 16 + 'ms' } as React.CSSProperties) : undefined)
-            return dots
-              ? <span key={'d' + item.id} className={'lp-fx-dot' + cls}/>
-              : <span key={'c' + (secret ? 'r' : '') + item.id} className={'lp-fx-chr' + cls} style={delay}>{item.c === ' ' ? '\u00a0' : item.c}</span>
-          })
-        })()}
-        <i className="lp-fx-caret"/>
-      </div>
       {offer && <button type="button" className="lp-sh-suggest" tabIndex={-1} onMouseDown={event => { event.preventDefault(); complete() }}>{suggest}</button>}
       {extra}
     </div>
@@ -282,8 +235,8 @@ export function LoginSheet({ islandRef, onObs, onDemo, demoBusy, onClose }: Prop
           <h2 className="lp-sh-i" style={{ '--i': 1 } as React.CSSProperties}>Hoş geldin.</h2>
           <p className="lp-sh-sub lp-sh-i" style={{ '--i': 2 } as React.CSSProperties}>Öğrenci hesabınla OBS’ye bağlan.</p>
           <form noValidate onSubmit={event => void submit(event)} className="lp-sh-form">
-            <Fx id="lp-user" label="Öğrenci numarası veya e-posta" suggest="@ogr.bozok.edu.tr" delay={3} inputRef={first} onTyped={clearInvalid} name="username" autoComplete="username" required maxLength={80} disabled={busy}/>
-            <Fx id="lp-pass" label="Merkezi hesap parolası" delay={4} secret reveal={showPassword} onTyped={clearInvalid} name="password" type={showPassword ? 'text' : 'password'} autoComplete="current-password" required maxLength={256} disabled={busy}
+            <LoginField id="lp-user" label="Öğrenci numarası veya e-posta" suggest="@ogr.bozok.edu.tr" inputRef={first} onTyped={clearInvalid} name="username" autoComplete="username" required maxLength={80} disabled={busy}/>
+            <LoginField id="lp-pass" label="Merkezi hesap parolası" onTyped={clearInvalid} name="password" type={showPassword ? 'text' : 'password'} autoComplete="current-password" required maxLength={256} disabled={busy}
               extra={<button type="button" className="lp-sh-eye" onClick={() => setShowPassword(v => !v)} aria-label={showPassword ? 'Parolayı gizle' : 'Parolayı göster'}>{showPassword ? <EyeOff size={18}/> : <Eye size={18}/>}</button>}/>
             {error && <p className="lp-sh-error" role="alert">{error}</p>}
             <button type="submit" className="lp-sh-go lp-sh-i" style={{ '--i': 5 } as React.CSSProperties} disabled={busy || demoBusy} data-busy={busy || undefined}>{busy ? 'OBS hesabın doğrulanıyor…' : <>OBS hesabımla bağlan <ArrowRight size={17}/></>}</button>

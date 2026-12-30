@@ -1,8 +1,16 @@
 import { describe, expect, it } from 'vitest'
-import { attendanceStatus, gpa, snapshotSchema } from './domain'
+import { activityAverage, attendanceStatus, gpa, snapshotSchema } from './domain'
 import { mockProvider } from './provider'
 
 describe('academic data', () => {
+  it('prefers the published course average and never treats a missing grade as zero', async () => {
+    const grade=(await mockProvider.getSnapshot()).grades[0]
+    const activities=[{label:'Quiz',score:100},{label:'Vize',score:80}]
+    expect(activityAverage({...grade,activities,inTermScore:84})).toBe(84)
+    expect(activityAverage({...grade,activities,inTermScore:0})).toBe(0)
+    expect(activityAverage({...grade,activities})).toBe(90)
+    expect(activityAverage({...grade,activities:[...activities,{label:'Ödev',score:null}]})).toBeNull()
+  })
   it('validates the complete mock snapshot and keeps references intact', async () => {
     const snapshot = snapshotSchema.parse(await mockProvider.getSnapshot())
     const ids = new Set(snapshot.courses.map(c => c.id))

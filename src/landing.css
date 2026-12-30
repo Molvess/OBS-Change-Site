@@ -234,41 +234,10 @@ html[data-motion='reduce']
 .lp-sheet.bad .lp-sh-fld input:focus{border-color:rgba(255,95,86,.65);box-shadow:0 0 0 4px rgba(255,69,58,.16)}
 .lp-sheet .lp-sh-eye:focus-visible,.lp-sheet .lp-sh-x:focus-visible{outline:none;box-shadow:0 0 0 3px rgba(120,165,255,.35)}
 
-/* ── Yazı efekti: karakterler tek tek belirir ── */
-.lp-sh-fld input{color:transparent;-webkit-text-fill-color:transparent;caret-color:transparent}
-.lp-sh-fld input::selection{background:rgba(77,131,255,.35)}
-.lp-sh-mirror{position:absolute;left:17px;right:54px;top:25px;height:27px;display:flex;align-items:center;overflow:hidden;pointer-events:none;font:500 16px/1 inherit;color:#fff;white-space:pre}
-.lp-sh-fld:not(:has(.lp-sh-eye)) .lp-sh-mirror{right:17px}
-.lp-sh-fld[data-fx=dot] .lp-sh-mirror{gap:5px}
-.lp-fx-chr{display:inline-block;animation:lp-fx-chr .42s cubic-bezier(.2,.8,.2,1) both}
-@keyframes lp-fx-chr{0%{opacity:0;transform:translateY(9px) scale(.7);filter:blur(7px)}60%{opacity:1;filter:blur(0)}100%{opacity:1;transform:none;filter:none}}
-.lp-fx-dot{flex:none;width:9px;height:9px;border-radius:50%;background:#fff;animation:lp-fx-dot .55s cubic-bezier(.2,.9,.25,1.25) both}
-@keyframes lp-fx-dot{0%{transform:scale(.12);opacity:0;box-shadow:0 0 0 0 rgba(120,165,255,.9)}45%{opacity:1;transform:scale(1.35);box-shadow:0 0 14px 3px rgba(120,165,255,.65)}100%{transform:scale(1);box-shadow:0 0 0 0 rgba(120,165,255,0)}}
-.lp-fx-caret{display:none;flex:none;width:2px;height:20px;margin-left:1px;border-radius:2px;background:#8fb0ff;animation:lp-fx-blink 1.05s steps(1) infinite}
-.lp-sh-mirror.on .lp-fx-caret{display:block}
-@keyframes lp-fx-blink{50%{opacity:0}}
-.lp-sheet.bad .lp-fx-caret{background:#ff9d96}
-@media (prefers-reduced-motion:reduce){.lp-fx-chr,.lp-fx-dot{animation:none}}
-
-/* ince ayar: noktalar küçüldü, yazı biraz büyüdü */
-.lp-fx-dot{width:6px;height:6px}
-.lp-sh-fld[data-fx=dot] .lp-sh-mirror{gap:5px}
-@keyframes lp-fx-dot{0%{transform:scale(.15);opacity:0;box-shadow:0 0 0 0 rgba(120,165,255,.9)}45%{opacity:1;transform:scale(1.3);box-shadow:0 0 10px 2px rgba(120,165,255,.6)}100%{transform:scale(1);box-shadow:0 0 0 0 rgba(120,165,255,0)}}
-.lp-sh-fld[data-fx=chr] .lp-sh-mirror{font-size:18px}
-.lp-sh-fld[data-fx=chr] .lp-fx-caret{height:22px}
-
-/* noktada parlama yok; rakamlar bir kademe küçüldü; silinen karakter aşağı süzülür */
-@keyframes lp-fx-dot{0%{transform:scale(.15);opacity:0}45%{opacity:1;transform:scale(1.3)}100%{transform:scale(1);opacity:1}}
-.lp-sh-fld[data-fx=chr] .lp-sh-mirror{font-size:17px}
-.lp-fx-chr.gone,.lp-fx-dot.gone{animation:lp-fx-out .24s cubic-bezier(.4,0,.8,.4) forwards}
-@keyframes lp-fx-out{0%{opacity:1;transform:none;filter:none;max-width:1.4em}100%{opacity:0;transform:translateY(12px) scale(.6);filter:blur(4px);max-width:0}}
-.lp-fx-chr.gone{overflow:hidden}
-@media (prefers-reduced-motion:reduce){.lp-fx-chr.gone,.lp-fx-dot.gone{display:none}}
-
-/* silme daha hızlı; noktalar büyümenin tersiyle yerinde küçülür, düşmez */
-.lp-fx-chr.gone{animation-duration:.15s}
-.lp-fx-dot.gone{animation:lp-fx-dot-out .15s cubic-bezier(.5,0,.75,.2) forwards}
-@keyframes lp-fx-dot-out{0%{transform:scale(1);opacity:1;width:6px;margin-right:0}100%{transform:scale(.15);opacity:0;width:0;margin-right:-5px}}
+.lp-sh-fld input{color:#fff;-webkit-text-fill-color:#fff;caret-color:#8fb0ff;font-size:17px}
+.lp-sh-fld input::selection{background:rgba(77,131,255,.4)}
+.lp-sh-fld input:is(:autofill,:-webkit-autofill){box-shadow:0 0 0 60px #15171c inset}
+.lp-sh-fld input::-ms-reveal{display:none}
 
 /* boş alan: yalnızca o alan kırmızıya döner (sistem balonu yok) */
 .lp-sh-fld input[aria-invalid=true]{border-color:rgba(255,95,86,.65)!important;box-shadow:0 0 0 4px rgba(255,69,58,.16)!important}
@@ -283,19 +252,6 @@ html[data-motion='reduce']
 @keyframes lp-sg-in{from{opacity:0;transform:translateY(8px) scale(.85);filter:blur(4px)}to{opacity:1;transform:none;filter:none}}
 @media (prefers-reduced-motion:reduce){.lp-sh-suggest{animation:none}}
 .lp-sh-suggest{bottom:calc(100% - 12px);right:10px}
-
-/* seçili yazı vurgusu, görünen yazıyla aynı genişlikte olsun */
-.lp-sh-fld[data-fx=chr] input{font-size:17px}
-.lp-sh-fld[data-fx=dot] input::selection{background:transparent}
-/* Kayıtlı bilgileri tarayıcı çizer. Bazı parola yöneticileri input olayı göndermeden alanı doldurur. */
-.lp-sh-fld input:is(:autofill,:-webkit-autofill){box-shadow:0 0 0 60px #15171c inset}
-.lp-sh-fld input:is(:autofill,:-webkit-autofill,:not(:placeholder-shown):not(:has(~ .lp-sh-mirror > span))){color:#fff;-webkit-text-fill-color:#fff;caret-color:#8fb0ff}
-.lp-sh-fld input:is(:autofill,:-webkit-autofill) ~ .lp-sh-mirror,
-.lp-sh-fld input:not(:placeholder-shown) ~ .lp-sh-mirror:not(:has(span)),
-.lp-sh-fld input:placeholder-shown:not(:focus) ~ .lp-sh-mirror{display:none}
-/* Mobile keyboards move the native caret (including iOS space-bar trackpad mode).
-   Show the real text and caret on touch devices instead of the animated mirror. */
-@media (pointer:coarse){.lp-sh-fld input{color:#fff;-webkit-text-fill-color:#fff;caret-color:#8fb0ff}.lp-sh-fld .lp-sh-mirror{display:none}.lp-sh-fld input::selection{background:rgba(77,131,255,.45)}}
 
 /* Üstte durma yok; yerine tıklama hissi: basınca içe çöker, bırakınca yaylanarak döner */
 .lp-btn,.lp-isl-btn,.lp-sh-go,.lp-sh-alt{transition:transform .46s cubic-bezier(.3,1.7,.5,1),box-shadow .25s,background .2s,filter .2s,opacity .2s}

@@ -83,11 +83,13 @@ export function realSnapshot(data: ObsBundle): RealSnapshot {
     const existing = grades.find(g => g.courseId === code && g.periodId === id)
     const activities=course.activities?.map(a=>({label:a.label,score:number(a.score)})) ?? []
     const vize=activities.find(a=>/ara\s*sınav|vize/.test(a.label.toLocaleLowerCase('tr-TR')))
-    const inTerm = vize ? vize.score : number(course.inTermScore)
+    const inTermScore = number(course.inTermScore)
+    const inTerm = vize ? vize.score : inTermScore
     const final = number(course.finalScore)
     const score = number(course.successScore)
     const letter = cleanLetter(course.letter)
     if (existing) {
+      existing.inTermScore = inTermScore
       existing.midterm = inTerm
       existing.activities = activities
       existing.final = final
@@ -95,7 +97,7 @@ export function realSnapshot(data: ObsBundle): RealSnapshot {
       if (letter) { existing.letter = letter; existing.points = point[letter] ?? null }
     } else grades.push({ courseId: code, periodId: id, score,
       letter, points: letter ? point[letter] ?? null : null,
-      publishedAt: null, midterm: inTerm, activities, final })
+      publishedAt: null, midterm: inTerm, inTermScore, activities, final })
   }))
 
   function meetingProgram(m: Program & { code: string }): NonNullable<Snapshot['meetings'][number]['program']> {

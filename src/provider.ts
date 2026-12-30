@@ -73,7 +73,7 @@ const demo: Snapshot = {
     {courseId:'mat101',periodId:'2025-guz',score:68,letter:'CB',points:2.5,publishedAt:'2026-01-20',midterm:62,final:72},
     {courseId:'bpr103',periodId:'2025-guz',score:87,letter:'BA',points:3.5,publishedAt:'2026-01-19',midterm:83,final:90},
     {courseId:'bpr231',periodId:'2026-guz',score:86,letter:'BA',points:3.5,publishedAt:'2026-11-18',midterm:80,final:90},
-    {courseId:'bpr722',periodId:'2026-guz',score:92,letter:'AA',points:4,publishedAt:'2026-11-16',midterm:88,final:95},
+    {courseId:'bpr722',periodId:'2026-guz',score:92,letter:'AA',points:4,publishedAt:'2026-11-16',midterm:88,activities:[{label:"Ara Sınav / Vize",score:88},{label:"Ödev",score:96}],inTermScore:92,final:95},
     {courseId:'bpr701',periodId:'2026-guz',score:74,letter:'BB',points:3,publishedAt:'2026-11-14',midterm:70,final:77},
     {courseId:'bpr710',periodId:'2026-guz',score:null,letter:null,points:null,publishedAt:null,midterm:65,final:null},
     {courseId:'bpr232',periodId:'2026-guz',score:78,letter:'BB',points:3,publishedAt:'2026-11-12',midterm:72,final:82},
