@@ -70,11 +70,8 @@ html[data-motion='reduce'] *,html[data-motion='reduce'] *::before,html[data-moti
 .dash-layout{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:40px}
 .dash-main{display:flex;flex-direction:column;gap:20px;min-width:0}
 @media(min-width:901px){
-  .content:has(.dash){display:flex;flex-direction:column;min-height:100dvh;margin-block:0;padding-bottom:28px}
-  .route-content:has(>.dash),.dash{display:flex;flex-direction:column;flex:1 0 auto}
-  .dash-layout{flex:1 0 auto;grid-template-rows:1fr}
-  .dash-main>.dash-today{flex:3 0 0px}
-  .dash-main>.dash-cols{flex:2 0 0px}
+  .content:has(.dash){margin-block:0;padding-bottom:28px}
+  .dash-main{align-self:start}
 }
 .dash-top{display:grid;grid-template-columns:minmax(0,1fr) 260px;gap:16px}
 .dash-next{position:relative;display:block;background:var(--hero);color:#fff;border-radius:18px;padding:26px 28px;min-height:176px;text-decoration:none;overflow:hidden;transition:transform .25s ease}
@@ -149,9 +146,10 @@ body:has(.dash) .data-source-banner{max-width:1432px}
 .dash-next-time{display:flex;align-items:baseline;gap:12px;font-size:38px}
 .dash-next-time span{font-size:38px;font-weight:600;color:var(--hero-muted)}
 .dash-links{display:none}
-/* tema düğmesi masaüstünde sağ üstte tek başına durur */
+/* Yenile, sayfa kontrollerinin üstünde kendi satırında kalır. */
 @media(min-width:901px){
-  .topbar{display:block;position:fixed;top:14px;right:22px;left:auto;width:auto;height:auto;padding:0;border:0;background:transparent;z-index:30}
+  .topbar:has(.refresh-button){display:flex;position:static;justify-content:flex-end;height:auto;padding:14px 24px 0;border:0;background:transparent}
+  .topbar:has(.refresh-button)~.content{padding-top:12px}
   .topbar .menu-button,.topbar-path,.period-chip,.topbar .avatar{display:none}
   .topbar-actions{gap:0}
 }
